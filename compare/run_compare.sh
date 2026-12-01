@@ -63,6 +63,18 @@
 #                  passed to make warm-stepup (defaults fixed, none, 0: the
 #                  protocol as before); a session that changes them is no
 #                  longer like-for-like with the earlier ones, so name it so
+#      CSTATE      CPU idle-state policy for the session (run/cstate_control.sh):
+#                  none (default: left alone, the protocol as before), all,
+#                  max=<state> (e.g. max=C6, max=C1E) or poll. Anything but none
+#                  adds "cst_<policy>_" to the RUNID, and the CHECK step
+#                  demands that every window ran under it.
+#      SMT         keep (default), on or off: hyperthreading for the session
+#                  (run/smt_control.sh); on/off adds "smt_<on|off>_" to the RUNID
+#      RAPL_SAMPLE_MS
+#                  > 0: RAPL power trace every N ms inside every window
+#                  (query_trace_<db>.csv); default 0 = off
+#      IDLE_BASELINE_S
+#                  the idle window before the measured batches (default 5)
 #      RAPL_OPTIONAL=1
 #                  run on a machine without RAPL (a VM such as WSL2): timing
 #                  only, energy columns blank (with CLOCK_KHZ=none there; the
@@ -128,7 +140,12 @@ $busy"
 
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 pgtag=""; [ "$PGVER" = 18 ] || pgtag="pg${PGVER}_"
-RUNID="compare_$(hostname -s)_${pgtag}${SESSION}_$stamp"
+CSTATE="${CSTATE:-none}"
+bash run/cstate_control.sh resolve "$CSTATE" > /dev/null || die "CSTATE=$CSTATE"
+csttag=""; [ "$CSTATE" = none ] || csttag="cst_$(printf '%s' "$CSTATE" | tr -c 'A-Za-z0-9' '_' | sed 's/_*$//')_"
+SMT="${SMT:-keep}"
+case "$SMT" in keep) ;; on|off) csttag="${csttag}smt_${SMT}_" ;; *) die "SMT=$SMT: keep, on or off" ;; esac
+RUNID="compare_$(hostname -s)_${pgtag}${csttag}${SESSION}_$stamp"
 if [ -n "$ENTRIES" ]; then
     RUNID="smoke_$RUNID"
     mkdir -p logs/compare
@@ -139,6 +156,7 @@ fi
 RUN_DIR="logs/compare/warm_stepup/$RUNID"
 clock_note="clock $([ "$FIX" = 1 ] && echo "$((CLOCK_KHZ / 1000)) MHz" || echo "firmware-controlled (not pinned)")"
 echo "==> compare session $SESSION on $(hostname -s), PostgreSQL $ver, $clock_note, gate $T_LO-$T_HI C: $RUNID"
+echo "    c-states: $CSTATE   smt: $SMT   idle before/after: ${IDLE_BASELINE_S:-5}s / ${IDLE_AFTER_S:-0}s   rapl trace: ${RAPL_SAMPLE_MS:-0} ms"
 echo "    $(grep -vcE '^\s*(#|$)' "$ORDER") entries from $ORDER; $(sed -n 's/^# estimate: //p' compare/set/order.txt)"
 echo "    process group $(ps -o pgid= $$ | tr -d ' ')"
 
@@ -173,17 +191,17 @@ make --no-print-directory warm-stepup SUDO_PASSWORD="$PW" \
     PGVER="$PGVER" DB_NAME="$DB" DIR=queries/stackoverflow/SQLStorm ORDER_FILE="$ORDER" \
     "BATCH_SIZES=1 16" WARMUP=2 RUNS=1 STATEMENT_TIMEOUT=15 WARMUP_FAIL_SKIP=1 \
     THERMAL_EQUALISE=1 T_LO="$T_LO" T_HI="$T_HI" FIX_CLOCK="$FIX" CLOCK_MAX_KHZ="$CLOCK_ARG" \
-    IDLE_BASELINE_S=5 LOGS_DIR=logs/compare RUNID="$RUNID" RAPL_OPTIONAL="${RAPL_OPTIONAL:-}" \
+    IDLE_BASELINE_S="${IDLE_BASELINE_S:-5}" LOGS_DIR=logs/compare RUNID="$RUNID" RAPL_OPTIONAL="${RAPL_OPTIONAL:-}" \
     RAPL_BACKEND="${RAPL_BACKEND:-}" SIZE_ORDER="${SIZE_ORDER:-fixed}" SIZE_SEED="${SIZE_SEED:-}" \
-    IDLE_AFTER_S="${IDLE_AFTER_S:-0}"
+    IDLE_AFTER_S="${IDLE_AFTER_S:-0}" CSTATE="$CSTATE" RAPL_SAMPLE_MS="${RAPL_SAMPLE_MS:-0}" SMT="$SMT"
 rc=$?
 resume_upgrades
 
 # --- 5. check the run against the protocol -------------------------------------
 echo "==> checking $RUN_DIR"
-python3 - "$RUN_DIR" "$DB" "$CLOCK_KHZ" "$PG_MINOR" "$T_LO" "$T_HI" <<'EOF'
+python3 - "$RUN_DIR" "$DB" "$CLOCK_KHZ" "$PG_MINOR" "$T_LO" "$T_HI" "$CSTATE" "$(bash run/cstate_control.sh resolve "$CSTATE")" <<'EOF'
 import csv, gzip, os, sys
-d, db, khz, pg, t_lo, t_hi = sys.argv[1:]
+d, db, khz, pg, t_lo, t_hi, cst, cst_off = sys.argv[1:]
 t_lo, t_hi = float(t_lo), float(t_hi)
 bad = []
 def opencsv(p):                                    # the run gzips its CSVs when it finishes
@@ -210,6 +228,24 @@ skipped = sum(1 for r in gate if r["failed"] == "1")
 meas = [r for r in rows if r["phase"] == "measured"]
 print(f"    entries          {len(info)} run, {skipped} warm-up failures, "
       f"{sum(r['failed'] == '1' for r in meas)} failed measured batches")
+cpath = os.path.join(d, f"query_cstate_{db}.csv")
+if os.path.exists(cpath) or os.path.exists(cpath + ".gz"):
+    cr = list(csv.DictReader(opencsv(cpath)))
+    pols = sorted({r["cstate_policy"] for r in cr})
+    print(f"    cstate_policy    {', '.join(pols)} over {len(cr)} windows")
+    if cst != "none" and pols != [cst]:
+        bad.append(f"cstate_policy not always {cst}")
+    leak = [n for n in cst_off.split() if any(float(r.get(f"cst_{n}_pct") or 0) > 0.5 for r in cr)]
+    if leak:
+        bad.append("disabled states were still used: " + " ".join(leak))
+    for ph in ("idle", "idle_after", "measured"):
+        w = [r for r in cr if r["phase"] == ph]
+        if w:
+            cols = [k for k in w[0] if k.startswith(("cst_", "pkg_c"))]
+            top = sorted(((sum(float(r[k] or 0) for r in w) / len(w), k) for k in cols), reverse=True)[:3]
+            print(f"    {ph:16s} " + ", ".join(f"{k[:-4]} {v:.1f}%" for v, k in top))
+elif cst != "none":
+    bad.append("no query_cstate CSV")
 if not gate:
     bad.append("no entries ran")
 print("CHECK " + ("OK" if not bad else "FAILED: " + "; ".join(bad)))

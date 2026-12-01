@@ -69,6 +69,7 @@
 #include <sys/utsname.h>
 
 #include "rapl.h"
+#include "cstate.h"
 
 /* ------------------------------------------------------------------ */
 /* Defaults (override with the matching environment variable)          */
@@ -388,6 +389,23 @@ static long read_throttle_sum(char paths[][PATH_MAX], int n) {
 /* ------------------------------------------------------------------ */
 /* Background sampler: runs while a batch executes                     */
 /* ------------------------------------------------------------------ */
+/* RAPL trace (RAPL_SAMPLE_MS > 0): the same thread also reads the energy
+ * counters every RAPL_SAMPLE_MS and writes one row per tick to
+ * query_trace_<db>.csv - power over time inside every window (warm-ups,
+ * measured batches, idle before/after). No extra thread, so no extra wakeups
+ * (each wakeup interrupts an idle state). Between windows (restart, gate)
+ * nothing is traced. */
+typedef struct {
+    FILE *f;                     /* NULL = no trace                    */
+    int   ms;
+    const char *run_id, *pg_version, *query_id, *phase;
+    int   batch_index, batchnum;
+} trace_ctx;
+
+#define HDR_TRACE \
+    "epoch,run_id,pg_version,query,phase,batch_index,batchnum,dt_s," \
+    "pkg_w,core_w,gpu_w,dram_w,psys_w,pkg_temp_c,mhz_mean"
+
 typedef struct {
     pthread_t thread;
     volatile int stop;
@@ -395,29 +413,82 @@ typedef struct {
     double pkg_sum, pkg_max;
     double core_max;
     double mhz_sum; int mhz_n;
+    trace_ctx tr;
 } sampler_t;
+
+static void trace_row(const trace_ctx *tr, const double *r0, const double *r1, double p0, double p1,
+                      const cst_snap *c0, const cst_snap *c1, double temp, double mhz) {
+    double dt = c1->t - c0->t, e[4]; int present[4];
+    if (!(dt > 0)) return;
+    rapl_delta(r0, r1, e, present);
+    fprintf(tr->f, "%.3f,%s,%s,%s,%s,%d,%d,%.4f", c1->epoch, tr->run_id, tr->pg_version,
+            tr->query_id, tr->phase, tr->batch_index, tr->batchnum, dt);
+    for (int d = 0; d < 4; d++) {
+        if (present[d]) fprintf(tr->f, ",%.3f", e[d] / dt); else fprintf(tr->f, ",");
+    }
+    double ps = rapl_psys_delta(p0, p1);
+    if (!isnan(ps)) fprintf(tr->f, ",%.3f", ps / dt); else fprintf(tr->f, ",");
+    if (!isnan(temp)) fprintf(tr->f, ",%.1f", temp); else fprintf(tr->f, ",");
+    if (!isnan(mhz)) fprintf(tr->f, ",%.0f", mhz); else fprintf(tr->f, ",");
+    cst_write_pkg(tr->f, c0, c1);
+    fprintf(tr->f, "\n");
+}
 
 static void *sampler_main(void *arg) {
     sampler_t *s = (sampler_t *)arg;
-    struct timespec period = { 0, SAMPLE_INTERVAL_MS * 1000000L };
+    long ms = s->tr.f ? s->tr.ms : SAMPLE_INTERVAL_MS;
+    struct timespec period = { ms / 1000, (ms % 1000) * 1000000L };
+    static __thread double r[2][RAPL_MAX_ZONES];
+    double p[2] = { NAN, NAN };
+    cst_snap c[2];
+    int cur = 0;
+    if (s->tr.f) {
+        rapl_snapshot(r[0]);
+        if (rapl_psys_read(&p[0]) != 0) p[0] = NAN;
+        cst_snapshot_pkg(&c[0]);
+    }
+    double t = NAN, m = NAN;
+    int first = 1;
     while (!s->stop) {
-        double t = read_pkg_temp_c();
+        if (!first) nanosleep(&period, NULL);
+        if (s->tr.f && !first) {                 /* one trace tick: last -> now */
+            int nx = 1 - cur;
+            rapl_snapshot(r[nx]);
+            if (rapl_psys_read(&p[nx]) != 0) p[nx] = NAN;
+            cst_snapshot_pkg(&c[nx]);
+            t = read_pkg_temp_c(); m = read_mhz_mean();
+            trace_row(&s->tr, r[cur], r[nx], p[cur], p[nx], &c[cur], &c[nx], t, m);
+            cur = nx;
+        } else {
+            t = read_pkg_temp_c(); m = read_mhz_mean();
+        }
+        first = 0;
+        if (s->stop) break;
         if (!isnan(t)) {
             if (s->n == 0 || t > s->pkg_max) s->pkg_max = t;
             s->pkg_sum += t; s->n++;
         }
-        double c = read_core_temp_max_c();
-        if (!isnan(c) && (isnan(s->core_max) || c > s->core_max)) s->core_max = c;
-        double m = read_mhz_mean();
+        double co = read_core_temp_max_c();
+        if (!isnan(co) && (isnan(s->core_max) || co > s->core_max)) s->core_max = co;
         if (!isnan(m)) { s->mhz_sum += m; s->mhz_n++; }
-        nanosleep(&period, NULL);
+    }
+    if (s->tr.f) {                               /* the partial last tick */
+        int nx = 1 - cur;
+        rapl_snapshot(r[nx]);
+        if (rapl_psys_read(&p[nx]) != 0) p[nx] = NAN;
+        cst_snapshot_pkg(&c[nx]);
+        if (c[nx].t - c[cur].t >= ms / 4000.0)
+            trace_row(&s->tr, r[cur], r[nx], p[cur], p[nx], &c[cur], &c[nx], read_pkg_temp_c(), read_mhz_mean());
+        fflush(s->tr.f);
     }
     return NULL;
 }
 
-static void sampler_start(sampler_t *s) {
+/* tr = NULL (or tr->f NULL): no trace, the 200 ms temperature/clock sampler. */
+static void sampler_start(sampler_t *s, const trace_ctx *tr) {
     memset(s, 0, sizeof(*s));
     s->core_max = NAN;
+    if (tr && tr->f && tr->ms > 0) s->tr = *tr;
     if (pthread_create(&s->thread, NULL, sampler_main, s) != 0) s->stop = 1;
 }
 
@@ -992,6 +1063,10 @@ typedef struct {
     FILE *log, *samples;
     FILE *percore;                 /* query_percore_<db>.csv, NULL without per-core counters */
     int ncores;
+    FILE *cstate;                  /* query_cstate_<db>.csv, NULL with CSTATE_LOG=0 / no cpuidle */
+    const char *cst_policy;        /* CSTATE_POLICY as applied by run/cstate_control.sh */
+    FILE *trace;                   /* query_trace_<db>.csv, NULL unless RAPL_SAMPLE_MS > 0 */
+    int trace_ms;
     const char *run_id, *pg_version;
     run_profile *profiles;         /* one per copy, sized to the widest batch */
     double prev_end_epoch;         /* end of the previous batch (NAN = unknown) */
@@ -1004,6 +1079,23 @@ typedef struct {
     int    ncopies;
     double server_sum;
 } batch_result;
+
+/* One row of query_cstate_<db>.csv: the C-state residency over a window. */
+static void write_cstate_row(const runner_state *st, const char *ts, const char *query_id, const char *phase,
+                             const char *bi, const char *bn, const cst_snap *a, const cst_snap *b) {
+    if (!st->cstate) return;
+    fprintf(st->cstate, "%s,%s,%s,%s,%s,%s,%s,%.3f,%.3f,%.3f,%s", ts, st->run_id, st->pg_version,
+            query_id, phase, bi, bn, b->t - a->t, a->epoch, b->epoch, st->cst_policy);
+    cst_write_os(st->cstate, a, b);
+    cst_write_pkg(st->cstate, a, b);
+    fprintf(st->cstate, "\n");
+    fflush(st->cstate);
+}
+
+static trace_ctx make_trace(const runner_state *st, const char *query_id, const char *phase, int bi, int bn) {
+    trace_ctx t = { st->trace, st->trace_ms, st->run_id, st->pg_version, query_id, phase, bi, bn };
+    return t;
+}
 
 static batch_result run_one_batch(runner_state *st, const char *cmd, const char *out_tmp,
                                   int copies, const char *query_id, const char *phase,
@@ -1018,7 +1110,10 @@ static batch_result run_one_batch(runner_state *st, const char *cmd, const char 
     long   thr_pkg0    = read_throttle_sum(S.pkg_thr, S.n_pkg_thr);
 
     /* --- the measured window ----------------------------------------- */
-    sampler_t sm; sampler_start(&sm);
+    cst_snap cs0, cs1;                       /* C-state residency, just outside the RAPL window */
+    if (st->cstate) cst_snapshot(&cs0);
+    trace_ctx tr = make_trace(st, query_id, phase, batch_index, copies);
+    sampler_t sm; sampler_start(&sm, &tr);
     double e[4]; int present[4];
     double psys0 = NAN, psys1 = NAN;
     rapl_before(NULL, RAPL_CORE);
@@ -1031,6 +1126,7 @@ static batch_result run_one_batch(runner_state *st, const char *cmd, const char 
     rapl_after_capture(RAPL_CORE, e, present);
     if (rapl_psys_read(&psys1) != 0) psys1 = NAN;
     sampler_stop(&sm);
+    if (st->cstate) cst_snapshot(&cs1);
 
     /* --- state at batch end ------------------------------------------ */
     double pkg_end  = read_pkg_temp_c();
@@ -1092,6 +1188,12 @@ static batch_result run_one_batch(runner_state *st, const char *cmd, const char 
         fflush(st->percore);
     }
 
+    if (st->cstate) {
+        char bi[16], bn[16];
+        snprintf(bi, sizeof(bi), "%d", batch_index); snprintf(bn, sizeof(bn), "%d", copies);
+        write_cstate_row(st, ts, query_id, phase, bi, bn, &cs0, &cs1);
+    }
+
     /* --- one row per COPY --------------------------------------------- */
     int rows = br.ncopies > 0 ? br.ncopies : 1;
     run_profile empty; profile_reset(&empty);
@@ -1115,7 +1217,10 @@ static batch_result run_one_batch(runner_state *st, const char *cmd, const char 
 static void measure_idle(FILE *out, const runner_state *st, const char *query_id, double secs, int after) {
     double a[RAPL_MAX_ZONES], b[RAPL_MAX_ZONES], e[4];
     int present[4];
-    sampler_t sm; sampler_start(&sm);
+    cst_snap cs0, cs1;
+    if (st->cstate) cst_snapshot(&cs0);
+    trace_ctx tr = make_trace(st, query_id, after ? "idle_after" : "idle", 0, 0);
+    sampler_t sm; sampler_start(&sm, &tr);
     double psys0 = NAN, psys1 = NAN;
     rapl_snapshot(a);
     if (rapl_psys_read(&psys0) != 0) psys0 = NAN;
@@ -1128,6 +1233,7 @@ static void measure_idle(FILE *out, const runner_state *st, const char *query_id
     double el = now_sec() - t0;
     double end_ep = now_epoch();
     sampler_stop(&sm);
+    if (st->cstate) cst_snapshot(&cs1);
     rapl_delta(a, b, e, present);
 
     char ts[32], w[4][24], b_mean[16], b_mhz[16];
@@ -1140,6 +1246,7 @@ static void measure_idle(FILE *out, const runner_state *st, const char *query_id
             query_id, el, w[0], w[1], w[2], w[3], b_mean, b_mhz, start_ep, end_ep, w_psys,
             after ? "after" : "before");
     fflush(out);
+    write_cstate_row(st, ts, query_id, after ? "idle_after" : "idle", "", "", &cs0, &cs1);
     if (st->percore) {                     /* the idle window, joules per core */
         double pc[RAPL_MAX_ZONES];
         rapl_percore_delta(a, b, pc);
@@ -1172,13 +1279,16 @@ int main(void) {
     (void)mkdir(logs_dir, 0755);
 
     char log_file[PATH_MAX], sample_file[PATH_MAX], catalog_file[PATH_MAX],
-         idle_file[PATH_MAX], runinfo_file[PATH_MAX], percore_file[PATH_MAX];
+         idle_file[PATH_MAX], runinfo_file[PATH_MAX], percore_file[PATH_MAX],
+         cstate_file[PATH_MAX], trace_file[PATH_MAX];
     snprintf(log_file, sizeof(log_file), "%s/query_timing_%s.csv", logs_dir, db_name);
     snprintf(idle_file, sizeof(idle_file), "%s/query_idle_%s.csv", logs_dir, db_name);
     snprintf(runinfo_file, sizeof(runinfo_file), "%s/query_runinfo_%s.csv", logs_dir, db_name);
     snprintf(sample_file, sizeof(sample_file), "%s/query_samples_%s.csv", logs_dir, db_name);
     snprintf(catalog_file, sizeof(catalog_file), "%s/query_catalog_%s.csv", logs_dir, db_name);
     snprintf(percore_file, sizeof(percore_file), "%s/query_percore_%s.csv", logs_dir, db_name);
+    snprintf(cstate_file, sizeof(cstate_file), "%s/query_cstate_%s.csv", logs_dir, db_name);
+    snprintf(trace_file, sizeof(trace_file), "%s/query_trace_%s.csv", logs_dir, db_name);
 
     int runs   = env_int("RUNS", DEFAULT_RUNS);     if (runs < 1) runs = 1;
     int warmup = env_int("WARMUP", DEFAULT_WARMUP); if (warmup < 0) warmup = 0;
@@ -1225,6 +1335,16 @@ int main(void) {
     if (!(idle_s > 0)) idle_s = 0;
     double idle_after_s = env_double("IDLE_AFTER_S", 0);
     if (!(idle_after_s > 0)) idle_after_s = 0;
+    /* CSTATE_LOG (default on): C-state residency per window -> query_cstate_<db>.csv.
+     * CSTATE_POLICY: the policy run/cstate_control.sh applied, recorded per row.
+     * RAPL_SAMPLE_MS (default 0 = off): RAPL trace -> query_trace_<db>.csv. */
+    int cstate_log = env_int("CSTATE_LOG", 1);
+    static char cst_policy[64];
+    snprintf(cst_policy, sizeof(cst_policy), "%s", env_or("CSTATE_POLICY", ""));
+    for (char *q = cst_policy; *q; q++) if (*q == ',' || *q == '\n') *q = ';';
+    int rapl_sample_ms = env_int("RAPL_SAMPLE_MS", 0);
+    if (rapl_sample_ms < 0) rapl_sample_ms = 0;
+    if (rapl_sample_ms > 0 && rapl_sample_ms < 10) rapl_sample_ms = 10;   /* RAPL updates ~1 ms; below 10 ms is noise */
     const char *sigless_addr = env_or("SIGLESS_ADDR", "");
     const char *sigless_chan = env_or("SIGLESS_CHANNEL", "CH1");
     const char *pg_port      = env_or("PGPORT", "");
@@ -1262,6 +1382,9 @@ int main(void) {
     else            printf("  IDLE_BASELINE_S   = off\n");
     if (idle_after_s > 0) printf("  IDLE_AFTER_S      = %.1f s after each query's last batch\n", idle_after_s);
     else                  printf("  IDLE_AFTER_S      = off\n");
+    printf("  CSTATE_POLICY     = %s   CSTATE_LOG = %s\n", *cst_policy ? cst_policy : "(not set)", cstate_log ? "on" : "off");
+    if (rapl_sample_ms > 0) printf("  RAPL_SAMPLE_MS    = %d (trace -> query_trace_%s.csv)\n", rapl_sample_ms, db_name);
+    else                    printf("  RAPL_SAMPLE_MS    = off\n");
     printf("  SIGLESS_ADDR      = %s\n", *sigless_addr ? sigless_addr : "(disabled)");
     fflush(stdout);
 
@@ -1327,6 +1450,36 @@ int main(void) {
         st.percore = open_csv_append(percore_file, hdr);
         free(hdr);
         if (!st.percore) return 1;
+    }
+
+    /* C-state residency, one row per batch / idle window. Columns follow the
+     * machine's cpuidle states and package MSRs, so they are fixed per box. */
+    st.cst_policy = cst_policy;
+    int n_cst = cst_init();
+    if (cstate_log && n_cst > 0) {
+        char hdr[2048], h_os[1024], h_pkg[512];
+        cst_header_os(h_os, sizeof(h_os));
+        cst_header_pkg(h_pkg, sizeof(h_pkg));
+        snprintf(hdr, sizeof(hdr), "timestamp_utc,run_id,pg_version,query,phase,batch_index,batchnum,"
+                 "window_s,start_epoch,end_epoch,cstate_policy%s%s\n", h_os, h_pkg);
+        st.cstate = open_csv_append(cstate_file, hdr);
+        if (!st.cstate) return 1;
+        printf("C-states: %d cpuidle states on %d CPUs (", n_cst, cst_ncpus());
+        for (int k = 0; k < n_cst; k++) printf("%s%s", k ? " " : "", cst_os_name(k));
+        printf("); package residency MSRs: ");
+        if (cst_pkg_count() == 0) printf("none");
+        for (int k = 0; k < cst_pkg_count(); k++) printf("%s%s", k ? " " : "", cst_pkg_name(k));
+        printf("\n");
+    } else if (cstate_log) {
+        printf("C-states: no cpuidle on this machine; query_cstate not written\n");
+    }
+    if (rapl_sample_ms > 0) {
+        char hdr[1024], h_pkg[512];
+        cst_header_pkg(h_pkg, sizeof(h_pkg));
+        snprintf(hdr, sizeof(hdr), HDR_TRACE "%s\n", h_pkg);
+        st.trace = open_csv_append(trace_file, hdr);
+        if (!st.trace) return 1;
+        st.trace_ms = rapl_sample_ms;
     }
 
     st.profiles = malloc((size_t)max_batch * sizeof(run_profile));
@@ -1428,12 +1581,16 @@ int main(void) {
     fclose(st.samples);
     if (idle_out) fclose(idle_out);
     if (st.percore) fclose(st.percore);
+    if (st.cstate) fclose(st.cstate);
+    if (st.trace) fclose(st.trace);
 
     printf("\nDone. Batch rows appended to %s\n", log_file);
     printf("Per-copy samples appended to %s\n", sample_file);
     if (!skip_catalog) printf("Relation sizes appended to %s\n", catalog_file);
     if (idle_out) printf("Idle windows appended to %s\n", idle_file);
     if (st.percore) printf("Per-core energy (%d cores) appended to %s\n", st.ncores, percore_file);
+    if (st.cstate) printf("C-state residency appended to %s\n", cstate_file);
+    if (st.trace) printf("RAPL trace (%d ms) appended to %s\n", st.trace_ms, trace_file);
     printf("Machine identity appended to %s\n", runinfo_file);
     printf("Last batch ended at epoch %.3f (PREV_END_EPOCH for the next invocation)\n", st.prev_end_epoch);
     if (total_failures) printf("%d batch failure%s (see the failed column)\n", total_failures, total_failures == 1 ? "" : "s");

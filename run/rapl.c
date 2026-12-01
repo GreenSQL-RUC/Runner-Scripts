@@ -181,6 +181,10 @@ static int msr_read_quiet(int cpu, unsigned reg, uint64_t *v) {
   return pread(msr_fd[cpu], v, sizeof(*v), reg) == (ssize_t)sizeof(*v) ? 0 : -1;
 }
 
+/* The same quiet MSR read for other modules (cstate.c's package C-state
+ * residency counters): 0 on success, -1 when the MSR is unreadable. */
+int rapl_msr_read(int cpu, unsigned reg, uint64_t *v) { return msr_read_quiet(cpu, reg, v); }
+
 /* The kernel's test for a RAPL domain (rapl_check_domain): its energy counter
  * is readable and not 0. A counter the model lacks faults or reads 0 (PP0 on
  * most server Xeons); one that exists but stands still while idle (PP1/uncore

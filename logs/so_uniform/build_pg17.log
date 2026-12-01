@@ -1,0 +1,32 @@
+===== detach.sh start 2026-11-19T12:23:19Z  pid 2590814
+===== command: make build-stackoverflow PGVER=17 SKIP_QUERIES=1 SUDO_PASSWORD=a
+===== suspend inhibited: yes
+==> [stackoverflow_1gb] StackOverflow 1gb on PostgreSQL 17 (port 5435)
+==> [stackoverflow_1gb] archive already downloaded: /home/user01/GreenSQL/Data/stackoverflow/stackoverflow_dba.tar.gz (377M)
+==> [stackoverflow_1gb] (re)creating database
+NOTICE:  database "stackoverflow_1gb" does not exist, skipping
+DROP DATABASE
+CREATE DATABASE
+==> [stackoverflow_1gb] applying schema (no foreign keys)
+==> [stackoverflow_1gb] loading tables straight from the archive (-z)
+    - votes                   926084 rows  (1s)
+    - linktypes                    2 rows  (0s)
+    - badges                  439352 rows  (0s)
+    - posttypes                    8 rows  (0s)
+    - posthistory             847593 rows  (14s)
+    - tags                      1232 rows  (0s)
+    - closereasontypes            12 rows  (0s)
+    - posts                   246673 rows  (8s)
+    - postlinks                20146 rows  (0s)
+    - comments                351440 rows  (1s)
+    - users                   267193 rows  (1s)
+    - posthistorytypes            34 rows  (0s)
+    - votetypes                   15 rows  (0s)
+    all 13 tables loaded in 25s
+==> [stackoverflow_1gb] adding primary keys
+    done in 2s
+==> [stackoverflow_1gb] VACUUM (FREEZE, ANALYZE)
+    done in 6s
+==> [stackoverflow_1gb] DONE: 1175 MB
+    run the queries with: make run DB_NAME=stackoverflow_1gb DIR=queries/stackoverflow/SQLStorm PGVER=17
+===== detach.sh end 2026-11-19T12:23:53Z  exit 0  duration 00:00:34

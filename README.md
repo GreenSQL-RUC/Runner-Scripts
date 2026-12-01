@@ -304,6 +304,10 @@ archive/ matrix_logs/ old/ tpch-dbgen/   run artifacts, prior project, upstream 
 | **`write_runner.c`** | The **cold write** runner for mutating SQL (`queries/write/`), only against a scratch `*_write` DB. Per execution: run the file's SETUP (above `@MEASURE`), quiesce (autovacuum off on `w_*`, `CHECKPOINT`), drop caches + restart the cluster, then time only the `@MEASURE` section (RAPL, psql `\timing`, WAL bytes). No warm-up, no batching: a write cannot be repeated warm without drifting. Writes `write_cold_<db>.csv`. |
 | **`rapl.c` / `rapl.h`** | RAPL reader (package / core / gpu-uncore / dram joules): the MSRs first, the kernel's powercap zones where the MSRs are not readable (`RAPL_BACKEND=auto|msr|powercap`); every CPU package summed, per-counter wrap corrected. On the MSRs it finds the domains as the kernel does (a counter that reads and is not 0), reads each package's own unit, DRAM in the fixed 2^-16 J unit on server Xeons (right on the m510, where the kernel's powercap uses the package unit and reads 4x high; powercap DRAM is rescaled there, and noted in the RAPL description) and psys in whole joules on Sapphire/Emerald Rapids. Also a snapshot/delta API (the idle baseline), and psys (platform energy) read on its own, outside the four domains. **AMD (Zen)**: package from MSR 0xC001029B, core = the sum of every physical core's own counter (the kernel's powercap `core` zone reads only one core); no gpu/dram. `RAPL_MSR_DIR` / `RAPL_CPUINFO` replace `/dev/cpu` and `/proc/cpuinfo` for tests with fake CPUs. |
 | **`rapl_check.c`** | `sudo bin/rapl_check [seconds]`: both RAPL backends over the same window, side by side in watts per domain, with both descriptions. Run once per new machine type; every ratio should be 1.000 (DRAM too: on the m510 powercap is rescaled). |
+| **`cstate.c` / `cstate.h`** | C-state residency over a window, in two views: what cpuidle requested (`/sys/devices/system/cpu/cpu*/cpuidle/state*/{time,usage}`, any driver, no root) and, on Intel, what the package actually reached (package C-state residency MSRs C2/C3/C6/C7/C8/C9/C10 divided by the TSC; only the MSRs the model answers). Used by `query_runner` (`query_cstate_<db>.csv`, and the package columns of `query_trace_<db>.csv`). |
+| **`cstate_control.sh`** | `list` / `status` / `resolve` / `apply` / `restore` / `with <policy> <cmd>`: limit the CPU idle states through cpuidle's per-CPU `disable` switches (runtime only; a reboot clears them) and put them back. Policies: `none` (leave them), `all`, `max=<state>` (deeper states off, e.g. `max=C1E`), `poll` (no sleep at all). Used by `CSTATE=` in warm-stepup and the compare script. |
+| **`smt_control.sh`** | `status` / `apply <on\|off\|keep>` / `restore` / `with <on\|off> <cmd>`: hyperthreading (SMT) on or off through `/sys/devices/system/cpu/smt/control` (runtime only), and put it back; refuses where the switch is missing or fixed. Used by `SMT=` in warm-stepup and the compare script. |
+| **`cstate_probe.c`** | `sudo bin/cstate_probe [seconds] [sample_ms] [label]`: one idle window, C-state residency (OS + package) and RAPL watts, optionally with a sampling thread at `sample_ms` to show what the trace costs. Driven by `make cstate-check`. |
 | **`node_info.sh`** | The machine's identity (host, CPU, packages, microcode, BIOS, frequency driver, governor, turbo, kernel, RAPL zones) for `summary.txt`. |
 | **`power_logger.py`** | Background power log for servers with a BMC (Dell iDRAC etc.): the BMC's whole-node DCMI power reading about once a second plus the raw RAPL counters (package, dram, psys; read like `rapl.c`, MSRs first, the backend in each file's header), timestamped, one CSV per UTC hour (`--check` = one reading). Started as the `greensql-power-log` service by the CloudLab profile; matched to runs with `compare/match_power.py`. |
 | **`run_warm_stepup.sh`** | **The main benchmark driver** (`make warm-stepup`). Builds and saves the random order (with per-entry `run_id`s and each group's predecessor), does the per-entry cold start, invokes `query_runner` on one file at a time, writes `summary.txt` with every parameter plus clock/RAPL-limit state. Handles `FIX_CLOCK`. |
@@ -329,6 +333,8 @@ Invoke as `make test-<param>` (dashes for underscores):
 
 | File | Purpose |
 |---|---|
+| **`cstate_check.sh`** | `make cstate-check`: for each policy in `CSTATE_POLICIES` (default `all max=C6 max=C1E poll`) apply it, then an idle window (`CSTATE_SECS`, default 20 s) without and with the RAPL trace's sampling, then restore. One CSV table (watts, wakeups/s, % per OS state and package state) on screen and in `logs/cstate_check/<host>_<stamp>.csv`. Shows whether the machine's C-states can be set and measured. |
+| **`smt_cstate_check.sh`** | `make smt-cstate-check` (2-4 min): do shallow C-state limits slow queries through SMT? For SMT on and off and each policy in `SMT_POLICIES` (default `all` plus `max=` the shallowest sleep states: `max=C1E max=C1` on Intel, `max=C1` on AMD acpi_idle), a pinned C spin loop (clock only) and the CPU probe query (`compare/probes/probe_cpu.sql`, `postgres` DB) `REPS_SMT` times with `perf` IPC; prints each policy's slowdown against `all` at the same SMT setting and a VERDICT. `CLOCK_KHZ` (default none) pins the clock like the compare sessions. On the Latitude 7490: x2.8 with SMT on (IPC 2.7 -> 1.0), x1.00 with SMT off. CSV in `logs/smt_cstate_check/`. |
 | **`work_mem_plans.sh`** | Plans (not timings) at each `work_mem` value → `plans/work_mem/wm_<size>/<db>/`. `make plans-work-mem`. |
 | **`plan_snapshots.sh`** | `make plans APPEND=1` `REPEATS` times per `PGVERS × DBS`, then a drift summary of every query whose plan shape changed. `make plan-snapshots`. |
 | **`planner_consistency.sh`** / **`run_planner_matrix.sh`** | Standalone cold/warm planner-drift runs with plan hashes and RAPL deltas, and their version × DB sweep. `make planner-consistency`. |
@@ -351,7 +357,7 @@ Invoke as `make test-<param>` (dashes for underscores):
 
 | File | Purpose |
 |---|---|
-| **`run_compare.sh [session]`** | One ~3.3 h session: pre-flight (PostgreSQL `PGVER`, default 18, at its pinned minor, e.g. 18.6 or 16.15; StackOverflow 1 GB on that cluster; no other runner), testing GUCs, automatic upgrades paused for the run, then the fixed set as a (1,16) warm step-up with the thermal gate (`T_LO`/`T_HI`, default 40–60 °C), the clock at `CLOCK_KHZ` (default 2.5 GHz, or `base` / `max`; a CloudLab m510 runs at its 2.0 GHz base), a 5 s idle baseline and a 15 s timeout, into `logs/compare/warm_stepup/compare_<host>_<session>_<stamp>/` (`compare_<host>_pg16_<session>_...` for `PGVER=16`; the io_* testing GUCs do not exist before PG18 and are skipped); ends with a protocol check (`CHECK OK`, plus the total gate waits). `ENTRIES=N` runs only the first N entries (smoke test). |
+| **`run_compare.sh [session]`** | One ~3.3 h session: pre-flight (PostgreSQL `PGVER`, default 18, at its pinned minor, e.g. 18.6 or 16.15; StackOverflow 1 GB on that cluster; no other runner), testing GUCs, automatic upgrades paused for the run, then the fixed set as a (1,16) warm step-up with the thermal gate (`T_LO`/`T_HI`, default 40–60 °C), the clock at `CLOCK_KHZ` (default 2.5 GHz, or `base` / `max`; a CloudLab m510 runs at its 2.0 GHz base), a 5 s idle baseline and a 15 s timeout, into `logs/compare/warm_stepup/compare_<host>_<session>_<stamp>/` (`compare_<host>_pg16_<session>_...` for `PGVER=16`; the io_* testing GUCs do not exist before PG18 and are skipped); ends with a protocol check (`CHECK OK`, plus the total gate waits). `ENTRIES=N` runs only the first N entries (smoke test). `SMT=on|off` switches hyperthreading for the session (RUNID gets `smt_<on|off>_`). `CSTATE=<policy>` runs the session under one C-state policy (RUNID gets `cst_<policy>_`; the check demands every window ran under it and that no disabled state was used, and prints the top idle states), `RAPL_SAMPLE_MS=` adds the power trace, `IDLE_BASELINE_S` / `IDLE_AFTER_S` set the idle windows (default 5 / 0). |
 | **`match_power.py <run> <power dir>`** | Lines the background power log (`run/power_logger.py`: BMC whole-node watts ~1/s plus RAPL counters) up with a run's batches and idle baselines by their `start_epoch` / `end_epoch`; writes `power_match_<db>.csv` (BMC readings and mean watts per window, `--lag` for the BMC's delay, and each RAPL zone incl. psys from the 1 Hz counters). |
 | **`build_compare_set.py`** | Chooses the set once from laptop 1's StackOverflow pass: 10 queries per warm 1-copy time band (0.1–6 s, five bands) + the 4 probes, 6 rounds each in a fresh shuffle → `set/manifest.csv`, `set/order.txt` (committed; every machine replays the same order). |
 | **`probes/`** | Synthetic probes: pure CPU, memory bandwidth (parallel scans), memory latency (large hash joins), in-memory sort. |
@@ -384,7 +390,9 @@ Invoke as `make test-<param>` (dashes for underscores):
 
 | Target | What it does |
 |---|---|
-| `make warm-stepup` | **The main benchmark.** `logs/warm_stepup/<RUNID>/`. Knobs: `DB_NAME DIR REPEATS WARMUP BATCH_SIZES SIZE_ORDER SIZE_SEED RUNS STATEMENT_TIMEOUT RUNID ORDER_FILE THERMAL_EQUALISE FIX_CLOCK BATCH_CAP_SLOW IDLE_BASELINE_S IDLE_AFTER_S`. |
+| `make warm-stepup` | **The main benchmark.** `logs/warm_stepup/<RUNID>/`. Knobs: `DB_NAME DIR REPEATS WARMUP BATCH_SIZES SIZE_ORDER SIZE_SEED RUNS STATEMENT_TIMEOUT RUNID ORDER_FILE THERMAL_EQUALISE FIX_CLOCK BATCH_CAP_SLOW IDLE_BASELINE_S IDLE_AFTER_S CSTATE CSTATE_LOG RAPL_SAMPLE_MS`. |
+| `make smt-cstate-check` | Do C-state limits slow queries via SMT? (`SMT_POLICIES`, `CLOCK_KHZ`, `PGVER`, `REPS_SMT`); see `test/smt_cstate_check.sh`. |
+| `make cstate-check` | Set + measure each C-state policy in idle windows (`CSTATE_POLICIES`, `CSTATE_SECS`); see `test/cstate_check.sh`. |
 | `make cold` | Cold-cache runs (`RUNS` per query). `logs/query_cold_<db>.csv`. |
 | `make run` | One plain warm pass (`WARMUP`, `BATCH_SIZES`, `RUNS`); no restarts. |
 | `make matrix` / `matrix-plan` | `warm-stepup` over `PGVERS × DBS` (resumable) / schedule + ETA only. |
@@ -410,6 +418,15 @@ BATCH_CAP_SLOW= SLOW_COPY_SEC=1`. Idle windows (off by default):
 only): `SIZE_ORDER=fixed|random|balanced SIZE_SEED=`.
 `WARMUP_FAIL_SKIP=1` makes a query whose warm-up fails (error or timeout) skip
 its remaining warm-ups and measured batches.
+C-states and power trace: `CSTATE=none|all|max=<state>|poll` (warm-stepup
+only; default `none` leaves them alone, restored after the run like the clock),
+`CSTATE_LOG=1` (C-state residency per window, `query_cstate_<db>.csv`),
+`RAPL_SAMPLE_MS=0` (> 0: RAPL power every N ms inside every window,
+`query_trace_<db>.csv`), `SMT=keep|on|off` (warm-stepup only; hyperthreading
+for the run, restored after). Note: with `CSTATE=max=C1E` or `max=C1` and SMT
+on, an idle sibling thread keeps its core split and a busy PostgreSQL backend
+runs at well under half its normal IPC (Latitude 7490: queries x1.6-2.8
+slower); `make smt-cstate-check` tests a machine for it.
 
 ---
 
@@ -475,6 +492,28 @@ from what it writes.
   as the matching `query_timing` row (join on `query + phase + batch_index +
   batchnum + start_epoch`), whose `rapl_core_j` is the sum of these. Shows which
   cores a query and its parallel workers used, and what idle cores still draw.
+- **`query_cstate_<db>.csv`** — C-state residency (from 2026-11-30; on with
+  `CSTATE_LOG=1`, the default, wherever cpuidle exists): one row per batch
+  (warm-ups too) and per idle window, `timestamp_utc, run_id, pg_version,
+  query, phase, batch_index, batchnum, window_s, start_epoch, end_epoch,
+  cstate_policy` (the `CSTATE` the run applied; blank outside warm-stepup),
+  `wakeups_per_s` (idle-state entries of all CPUs per second), one
+  `cst_<state>_pct` per cpuidle state (share of CPU time in it, all CPUs) and,
+  on Intel, one `pkg_c<N>_pct` per package C-state MSR the model has (share of
+  the window the package spent there). The snapshots sit just outside the RAPL
+  window, so `window_s` is a few ms longer than `elapsed_sec`. Columns follow the
+  machine's states, so they differ between machine types (AMD acpi_idle:
+  `POLL C1 C2`, no package columns).
+- **`query_trace_<db>.csv`** — only with `RAPL_SAMPLE_MS > 0`: power over time
+  inside every window (warm-ups, measured batches, `idle`, `idle_after`), one
+  row per tick: `epoch` (tick end), `run_id, pg_version, query, phase,
+  batch_index, batchnum, dt_s, pkg_w, core_w, gpu_w, dram_w, psys_w,
+  pkg_temp_c, mhz_mean` and the package C-state shares over the tick. Read by
+  the same sampler thread as the temperatures (no extra wakeups). Between
+  windows (restart, thermal gate) nothing is traced. The last tick of a window
+  runs up to one interval past its end, so a window's trace energy is a little
+  above its `rapl_pkg_j` (0.1-0.3 J at 100 ms). On the Latitude 7490 a 100 ms
+  trace costs about 0.02 W at idle (`make cstate-check`).
 - **`query_runinfo_<db>.csv`** — one row per runner invocation (so per entry in
   a warm-stepup run): host, CPU model, packages, microcode, BIOS, product,
   frequency driver, governor, turbo, max frequency, kernel and the RAPL backend
@@ -543,6 +582,12 @@ For each of the `queries × REPEATS` entries, in the saved random order:
    full curve is `1 2 4 8 16` — never above 16), in the order `SIZE_ORDER`
    gives;
 5. *(only if `IDLE_AFTER_S` is set)* an idle window after the last batch.
+
+`SMT` (default `keep`) switches hyperthreading first (it decides which CPUs
+are online), then the clock and `CSTATE` are applied; all three are restored
+at the end. `CSTATE` (default `none`) applies one idle-state policy to the whole run after
+the clock is pinned and restores it at the end (also on Ctrl-C/TERM); the
+policy, the states it disabled and cpuidle's status go into `summary.txt`.
 
 Each run lives in `logs/warm_stepup/<RUNID>/`:
 - `run_order_<RUNID>.txt` — the order, plus `# order: <n> <run_id> prev=<run_id>`

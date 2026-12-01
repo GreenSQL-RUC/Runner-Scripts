@@ -137,6 +137,23 @@ COMPRESS_LOGS ?= 1
 KEEP_UNCOMPRESSED ?= 1
 # 1 = a query whose warm-up fails (error / timeout) skips its measured batches.
 WARMUP_FAIL_SKIP ?= 0
+# warm-stepup: CPU idle-state policy for the whole run (run/cstate_control.sh):
+# none (leave them, default), all, max=<state> (e.g. max=C1E), poll. Restored after.
+CSTATE ?= none
+# 1 = C-state residency per window -> query_cstate_<db>.csv (0 = off).
+CSTATE_LOG ?= 1
+# > 0 = RAPL power trace every N ms inside every window -> query_trace_<db>.csv.
+RAPL_SAMPLE_MS ?= 0
+# warm-stepup: hyperthreading for the run (run/smt_control.sh): keep (default), on, off.
+SMT ?= keep
+# smt-cstate-check: policies (empty = all + the shallowest sleep states), clock
+# (none = leave it; kHz, base or max pins it), repetitions per policy.
+SMT_POLICIES ?=
+CLOCK_KHZ ?= none
+REPS_SMT ?= 3
+# cstate-check: the policies to compare, window length, trace rate.
+CSTATE_POLICIES ?= all max=C6 max=C1E poll
+CSTATE_SECS ?= 20
 
 # --- db-scale sweep (test-db-scale): TPC-H scale factors to step through -----
 #   SCALES        scale factors (db tpch<SF>, "tpch" for 1) + DB_SUFFIX (e.g. _idx)
@@ -199,11 +216,13 @@ THERMAL_ENV = THERMAL_EQUALISE="$(THERMAL_EQUALISE)" T_LO="$(T_LO)" T_HI="$(T_HI
               CLOCK_MAX_KHZ="$(CLOCK_MAX_KHZ)" \
               BATCH_CAP_SLOW="$(BATCH_CAP_SLOW)" SLOW_COPY_SEC="$(SLOW_COPY_SEC)" \
               IDLE_BASELINE_S="$(IDLE_BASELINE_S)" IDLE_AFTER_S="$(IDLE_AFTER_S)" \
-              WARMUP_FAIL_SKIP="$(WARMUP_FAIL_SKIP)"
+              WARMUP_FAIL_SKIP="$(WARMUP_FAIL_SKIP)" \
+              CSTATE_LOG="$(CSTATE_LOG)" RAPL_SAMPLE_MS="$(RAPL_SAMPLE_MS)"
 
 WARM_ENV = $(COMMON_ENV) $(THERMAL_ENV) WARMUP="$(WARMUP)" BATCH_SIZES="$(BATCH_SIZES)" \
            RUNS="$(RUNS)" REPEATS="$(REPEATS)" RUNID="$(RUNID)" ORDER_FILE="$(ORDER_FILE)" \
            SIZE_ORDER="$(SIZE_ORDER)" SIZE_SEED="$(SIZE_SEED)" COMPRESS_LOGS="$(COMPRESS_LOGS)" KEEP_UNCOMPRESSED="$(KEEP_UNCOMPRESSED)" \
+           CSTATE="$(CSTATE)" SMT="$(SMT)" \
            SIGLESS_ADDR="$(SIGLESS_ADDR)" SIGLESS_CHANNEL="$(SIGLESS_CHANNEL)"
 
 SWEEP_ENV = $(WARM_ENV) PGVERS="$(PGVERS)" DBS="$(DBS)" \
@@ -222,13 +241,14 @@ SUDO_RUN = $(SUDO_PRIME) || { echo "sudo authentication failed (override with: m
 
 # ---------------------------------------------------------------- build -----
 RUNNERS = $(BIN)/query_runner $(BIN)/cold_runner $(BIN)/plan_builder $(BIN)/output_runner $(BIN)/write_runner \
-          $(BIN)/rapl_check
+          $(BIN)/rapl_check $(BIN)/cstate_probe
 
 .DEFAULT_GOAL := all
 .PHONY: all clean help pg-info check-pg run cold warm-stepup matrix matrix-plan \
         plans outputs write write-db index-build index-verify index-drop-db \
         set-parameters reset-parameters partial-archive plan-snapshots \
-        planner-consistency fetch-sqlstorm build-stackoverflow plans-work-mem test-max-parallel-workers
+        planner-consistency fetch-sqlstorm build-stackoverflow plans-work-mem test-max-parallel-workers \
+        cstate-check smt-cstate-check
 
 all: $(RUNNERS)
 
@@ -236,8 +256,8 @@ $(BIN):
 	mkdir -p $(BIN)
 
 # query_runner, cold_runner and write_runner read RAPL, so they link rapl.c.
-$(BIN)/query_runner: $(RUN)/query_runner.c $(RUN)/rapl.c $(RUN)/rapl.h | $(BIN)
-	$(CC) $(CFLAGS) -o $@ $(RUN)/query_runner.c $(RUN)/rapl.c $(LDFLAGS)
+$(BIN)/query_runner: $(RUN)/query_runner.c $(RUN)/rapl.c $(RUN)/rapl.h $(RUN)/cstate.c $(RUN)/cstate.h | $(BIN)
+	$(CC) $(CFLAGS) -o $@ $(RUN)/query_runner.c $(RUN)/rapl.c $(RUN)/cstate.c $(LDFLAGS)
 
 $(BIN)/cold_runner: $(RUN)/cold_runner.c $(RUN)/rapl.c $(RUN)/rapl.h | $(BIN)
 	$(CC) $(CFLAGS) -o $@ $(RUN)/cold_runner.c $(RUN)/rapl.c $(LDFLAGS)
@@ -248,6 +268,10 @@ $(BIN)/write_runner: $(RUN)/write_runner.c $(RUN)/rapl.c $(RUN)/rapl.h | $(BIN)
 # rapl_check: the MSR and powercap backends side by side (sudo bin/rapl_check 10).
 $(BIN)/rapl_check: $(RUN)/rapl_check.c $(RUN)/rapl.c $(RUN)/rapl.h | $(BIN)
 	$(CC) $(CFLAGS) -o $@ $(RUN)/rapl_check.c $(RUN)/rapl.c $(LDFLAGS)
+
+# cstate_probe: one idle window, C-state residency + RAPL (test/cstate_check.sh).
+$(BIN)/cstate_probe: $(RUN)/cstate_probe.c $(RUN)/cstate.c $(RUN)/cstate.h $(RUN)/rapl.c $(RUN)/rapl.h | $(BIN)
+	$(CC) $(CFLAGS) -o $@ $(RUN)/cstate_probe.c $(RUN)/cstate.c $(RUN)/rapl.c $(LDFLAGS)
 
 # plan_builder / output_runner need no RAPL.
 $(BIN)/plan_builder: $(RUN)/plan_builder.c | $(BIN)
@@ -290,6 +314,16 @@ cold: $(BIN)/cold_runner check-pg
 # Everything lands in $(LOGS_DIR)/warm_stepup/<RUNID>/ (CSVs, order, summary).
 warm-stepup: $(BIN)/query_runner check-pg
 	@$(call SUDO_RUN,$(WARM_ENV),bash $(RUN)/run_warm_stepup.sh)
+
+# Do shallow C-state limits slow queries through SMT? SMT on/off x policies,
+# spin loop + CPU probe query with perf IPC (test/smt_cstate_check.sh).
+smt-cstate-check:
+	@$(call SUDO_RUN,PGVER="$(PGVER)" SMT_POLICIES="$(SMT_POLICIES)" CLOCK_KHZ="$(CLOCK_KHZ)" REPS="$(REPS_SMT)" SUDO_USER="$(USER)",bash test/smt_cstate_check.sh)
+
+# Can this machine's C-states be set and measured? Idle windows per policy,
+# with and without the RAPL trace's sampling (test/cstate_check.sh).
+cstate-check: $(BIN)/cstate_probe
+	@$(call SUDO_RUN,CSTATE_POLICIES="$(CSTATE_POLICIES)" SECS="$(CSTATE_SECS)" SAMPLE_MS="$(if $(filter-out 0,$(RAPL_SAMPLE_MS)),$(RAPL_SAMPLE_MS),100)" SUDO_USER="$(USER)",bash test/cstate_check.sh)
 
 # Version x database sweep of warm-stepup, unattended and resumable.
 #   make matrix-plan            # schedule + estimate only
@@ -428,6 +462,8 @@ help:
 	@echo "  warm-stepup              the main benchmark (per-query cold start, warm step-up)"
 	@echo "  cold                     cold-cache runs (restart before every execution)"
 	@echo "  run                      one plain warm pass (quick suite check)"
+	@echo "  smt-cstate-check         do C-state limits slow queries via SMT? (SMT_POLICIES=, CLOCK_KHZ=, PGVER=)"
+	@echo "  cstate-check             set + measure each C-state policy in idle windows (CSTATE_POLICIES=, CSTATE_SECS=)"
 	@echo "  matrix | matrix-plan     warm-stepup over PGVERS x DBS (resumable) | schedule only"
 	@echo "  plans | outputs          save EXPLAIN ANALYZE plans (APPEND=1 keeps history) | result rows"
 	@echo "  plan-snapshots           repeated plans APPEND=1, then a drift summary"
@@ -450,3 +486,4 @@ help:
 	@echo "  THERMAL_EQUALISE=$(THERMAL_EQUALISE) (T_LO=$(T_LO) T_HI=$(T_HI))  FIX_CLOCK=$(FIX_CLOCK) CLOCK_MAX_KHZ='$(CLOCK_MAX_KHZ)'  BATCH_CAP_SLOW='$(BATCH_CAP_SLOW)'"
 	@echo "  SIZE_ORDER=$(SIZE_ORDER) SIZE_SEED='$(SIZE_SEED)'  IDLE_AFTER_S=$(IDLE_AFTER_S)  COMPRESS_LOGS=$(COMPRESS_LOGS)"
 	@echo "  IDLE_BASELINE_S=$(IDLE_BASELINE_S)  WARMUP_FAIL_SKIP=$(WARMUP_FAIL_SKIP)  DRYRUN='$(DRYRUN)'  SUDO_PASSWORD=(set)"
+	@echo "  CSTATE=$(CSTATE)  CSTATE_LOG=$(CSTATE_LOG)  RAPL_SAMPLE_MS=$(RAPL_SAMPLE_MS)  CSTATE_POLICIES='$(CSTATE_POLICIES)'  SMT=$(SMT)"

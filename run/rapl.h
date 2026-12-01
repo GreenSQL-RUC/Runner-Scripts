@@ -107,3 +107,7 @@ int rapl_percore_count(void);
 int rapl_percore_cpu(int i);
 void rapl_percore_delta(const double a[RAPL_MAX_ZONES], const double b[RAPL_MAX_ZONES], double *out);
 void rapl_percore_last(double *out);
+
+/* One MSR on one CPU without exiting on error (0 = ok, -1 = unreadable: not
+ * root, no msr module, or a register this model lacks). */
+int rapl_msr_read(int cpu, unsigned reg, uint64_t *v);

@@ -46,7 +46,19 @@
 # LOGS_ROOT (default $LOGS_DIR/warm_stepup) RUNID ORDER_FILE STATEMENT_TIMEOUT
 # WORKERS THERMAL_EQUALISE T_LO T_HI PREHEAT_MAX_S COOLDOWN_MAX_S PREHEAT_S
 # FIX_CLOCK BATCH_CAP_SLOW SLOW_COPY_SEC IDLE_BASELINE_S IDLE_AFTER_S
-# WARMUP_FAIL_SKIP SIZE_ORDER SIZE_SEED COMPRESS_LOGS KEEP_UNCOMPRESSED DRYRUN BIN.
+# WARMUP_FAIL_SKIP SIZE_ORDER SIZE_SEED COMPRESS_LOGS KEEP_UNCOMPRESSED CSTATE
+# CSTATE_LOG RAPL_SAMPLE_MS SMT DRYRUN BIN.
+#
+# SMT: keep (default), on or off - hyperthreading for the whole run
+# (run/smt_control.sh), restored at the end. Matters with CSTATE=max=C1E or
+# max=C1: there an idle sibling thread keeps the core split and the busy
+# thread slows down (test/smt_cstate_check.sh).
+#
+# CSTATE: limit the CPU idle states for the whole run (run/cstate_control.sh:
+# none = leave them, the default; all; max=<state>, e.g. max=C1E; poll),
+# restored at the end like the clock. Every window's C-state residency goes to
+# query_cstate_<db>.csv (CSTATE_LOG=0 turns that off). RAPL_SAMPLE_MS > 0 adds
+# a power trace inside every window (query_trace_<db>.csv, one row per tick).
 #
 #   sudo bash run/run_warm_stepup.sh
 #   sudo DRYRUN=1 bash run/run_warm_stepup.sh                  # save the order only
@@ -109,6 +121,10 @@ SIZE_SEED="${SIZE_SEED:-}"
 COMPRESS_LOGS="${COMPRESS_LOGS:-1}"
 KEEP_UNCOMPRESSED="${KEEP_UNCOMPRESSED:-1}"
 WARMUP_FAIL_SKIP="${WARMUP_FAIL_SKIP:-0}"
+CSTATE="${CSTATE:-none}"
+CSTATE_LOG="${CSTATE_LOG:-1}"
+RAPL_SAMPLE_MS="${RAPL_SAMPLE_MS:-0}"
+SMT="${SMT:-keep}"
 T_LO="${T_LO:-55}"; T_HI="${T_HI:-60}"; PREHEAT_MAX_S="${PREHEAT_MAX_S:-60}"
 COOLDOWN_MAX_S="${COOLDOWN_MAX_S:-120}"; PREHEAT_S="${PREHEAT_S:-30}"
 [ "$DRYRUN" = "" ] && DRYRUN=0
@@ -118,6 +134,11 @@ case "$SIZE_ORDER" in
     fixed|random|balanced) ;;
     *) echo "!! SIZE_ORDER=$SIZE_ORDER: expected fixed, random or balanced; aborting" >&2; exit 1 ;;
 esac
+cstate_disables="$(bash "$HERE/cstate_control.sh" resolve "$CSTATE")" || { echo "!! CSTATE=$CSTATE; aborting" >&2; exit 1; }
+case "$SMT" in keep|on|off) ;; *) echo "!! SMT=$SMT: expected keep, on or off; aborting" >&2; exit 1 ;; esac
+if ! [[ "$RAPL_SAMPLE_MS" =~ ^[0-9]+$ ]]; then
+    echo "!! RAPL_SAMPLE_MS=$RAPL_SAMPLE_MS: expected milliseconds (0 = off); aborting" >&2; exit 1
+fi
 if [ -n "$SIZE_SEED" ] && ! [[ "$SIZE_SEED" =~ ^[0-9]+$ ]]; then
     echo "!! SIZE_SEED=$SIZE_SEED: expected a non-negative integer; aborting" >&2; exit 1
 fi
@@ -275,6 +296,7 @@ echo "==> run_id=$RUNID  order ($total entries) -> $saved_order"
 echo "warm step-up: PG$PGVER  DB=$DB_NAME  DIR=$DIR  BATCH_SIZES='$BATCH_SIZES'$own_note  WARMUP=$WARMUP  RUNS=$RUNS  REPEATS=$REPEATS"
 echo "  thermal: $thermal_policy   fix_clock: $FIX_CLOCK (ceiling ${CLOCK_MAX_KHZ:-base freq})   batch cap: ${BATCH_CAP_SLOW:-none}"
 echo "  size order: $size_note   idle before/after: ${IDLE_BASELINE_S}s / ${IDLE_AFTER_S}s"
+echo "  c-states: $CSTATE${cstate_disables:+ (disables $cstate_disables)}   smt: $SMT   rapl trace: $([ "$RAPL_SAMPLE_MS" -gt 0 ] && echo "${RAPL_SAMPLE_MS} ms" || echo off)"
 [ "$SIZE_ORDER" != fixed ] && size_table
 echo "  logs -> $RUN_DIR/  ($total entries)$([ "$DRYRUN" = 1 ] && echo '   [DRY RUN]')"
 
@@ -288,13 +310,30 @@ fi
 
 # --- 2. Clock control (optional) + system state for the summary ---------------
 clock_state="$RUN_DIR/clock_state"
-restore_clock(){ [ "$FIX_CLOCK" = 1 ] && bash "$HERE/clock_control.sh" restore "$clock_state"; }
+cstate_state="$RUN_DIR/cstate_state"
+smt_state="$RUN_DIR/smt_state"
+restore_clock(){
+    [ "$FIX_CLOCK" = 1 ] && bash "$HERE/clock_control.sh" restore "$clock_state"
+    [ "$CSTATE" != none ] && bash "$HERE/cstate_control.sh" restore "$cstate_state"
+    [ "$SMT" != keep ] && bash "$HERE/smt_control.sh" restore "$smt_state"
+    return 0
+}
 export CLOCK_MAX_KHZ
 trap 'echo; echo "!! interrupted"; restore_clock; exit 130' INT TERM
+if [ "$SMT" != keep ]; then        # first: it decides which CPUs are online for the clock / C-state switches
+    bash "$HERE/smt_control.sh" apply "$SMT" "$smt_state" \
+        || { echo "!! could not apply SMT=$SMT; aborting"; exit 1; }
+fi
 if [ "$FIX_CLOCK" = 1 ]; then
     bash "$HERE/clock_control.sh" apply "$clock_state"
 fi
+if [ "$CSTATE" != none ]; then
+    bash "$HERE/cstate_control.sh" apply "$CSTATE" "$cstate_state" \
+        || { echo "!! could not apply CSTATE=$CSTATE; aborting"; restore_clock; exit 1; }
+fi
 clock_lines="$(bash "$HERE/clock_control.sh" status | sed 's/^/clock_/')"
+cstate_lines="$(bash "$HERE/cstate_control.sh" status)"
+smt_lines="$(bash "$HERE/smt_control.sh" status)"
 node_lines="$(bash "$HERE/node_info.sh")"     # as the run sees it (clock applied)
 rapl_dir=/sys/class/powercap/intel-rapl/intel-rapl:0
 rapl_pl1_w="n/a"; rapl_pl1_tau_s="n/a"; rapl_pl2_w="n/a"
@@ -343,6 +382,7 @@ for i in "${!ORDER[@]}"; do
            BATCH_CAP_SLOW="$BATCH_CAP_SLOW" SLOW_COPY_SEC="$SLOW_COPY_SEC" \
            IDLE_BASELINE_S="$IDLE_BASELINE_S" IDLE_AFTER_S="$IDLE_AFTER_S" WARMUP_FAIL_SKIP="$WARMUP_FAIL_SKIP" \
            RAPL_OPTIONAL="${RAPL_OPTIONAL:-}" RAPL_BACKEND="${RAPL_BACKEND:-}" \
+           CSTATE_POLICY="$CSTATE" CSTATE_LOG="$CSTATE_LOG" RAPL_SAMPLE_MS="$RAPL_SAMPLE_MS" \
            "$BIN/query_runner" >> "$console" 2>&1; then
         echo "  ok"; ok=$((ok + 1))
     else
@@ -401,6 +441,13 @@ throttle_msgs_after=$(dmesg 2>/dev/null | grep -ci 'clock throttled\|temperature
     echo "rapl_pl1_tau_s:     $rapl_pl1_tau_s"
     echo "rapl_pl2_w:         $rapl_pl2_w"
     echo "dmesg_throttle_msgs: $((throttle_msgs_after - throttle_msgs_before)) during run ($throttle_msgs_after total)"
+    echo "-- c-states / rapl trace --"
+    echo "cstate_policy:      $CSTATE${cstate_disables:+ (disables $cstate_disables)}"
+    echo "$cstate_lines"
+    echo "cstate_log:         $CSTATE_LOG"
+    echo "rapl_sample_ms:     $RAPL_SAMPLE_MS"
+    echo "smt:                $SMT"
+    echo "$smt_lines"
     echo "-- node --"
     echo "$node_lines"
 } | tee "$RUN_DIR/summary.txt"
