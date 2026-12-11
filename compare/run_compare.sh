@@ -56,6 +56,10 @@
 #                  which of them actually limits the workers a query gets). The
 #                  console log lists the values applied ("PG16 now: ...").
 #                  Name such a session after them, e.g. s1_g8_scan1mb.
+#      JIT         on or off: jit for the session (default: unset = the
+#                  version's own default, on up to PG18 and off from PG19);
+#                  on/off adds "jit_<on|off>_" to the RUNID and the CHECK
+#                  demands the server still shows it after the run
 #      RAPL_BACKEND
 #                  auto (default: the MSRs, else powercap), msr or powercap;
 #                  the run's RAPL description says which was used
@@ -145,6 +149,8 @@ bash run/cstate_control.sh resolve "$CSTATE" > /dev/null || die "CSTATE=$CSTATE"
 csttag=""; [ "$CSTATE" = none ] || csttag="cst_$(printf '%s' "$CSTATE" | tr -c 'A-Za-z0-9' '_' | sed 's/_*$//')_"
 SMT="${SMT:-keep}"
 case "$SMT" in keep) ;; on|off) csttag="${csttag}smt_${SMT}_" ;; *) die "SMT=$SMT: keep, on or off" ;; esac
+JIT="${JIT:-}"
+case "$JIT" in "") ;; on|off) csttag="${csttag}jit_${JIT}_" ;; *) die "JIT=$JIT: on, off or unset" ;; esac
 RUNID="compare_$(hostname -s)_${pgtag}${csttag}${SESSION}_$stamp"
 if [ -n "$ENTRIES" ]; then
     RUNID="smoke_$RUNID"
@@ -156,13 +162,13 @@ fi
 RUN_DIR="logs/compare/warm_stepup/$RUNID"
 clock_note="clock $([ "$FIX" = 1 ] && echo "$((CLOCK_KHZ / 1000)) MHz" || echo "firmware-controlled (not pinned)")"
 echo "==> compare session $SESSION on $(hostname -s), PostgreSQL $ver, $clock_note, gate $T_LO-$T_HI C: $RUNID"
-echo "    c-states: $CSTATE   smt: $SMT   idle before/after: ${IDLE_BASELINE_S:-5}s / ${IDLE_AFTER_S:-0}s   rapl trace: ${RAPL_SAMPLE_MS:-0} ms"
+echo "    jit: ${JIT:-default}   c-states: $CSTATE   smt: $SMT   idle before/after: ${IDLE_BASELINE_S:-5}s / ${IDLE_AFTER_S:-0}s   rapl trace: ${RAPL_SAMPLE_MS:-0} ms"
 echo "    $(grep -vcE '^\s*(#|$)' "$ORDER") entries from $ORDER; $(sed -n 's/^# estimate: //p' compare/set/order.txt)"
 echo "    process group $(ps -o pgid= $$ | tr -d ' ')"
 
 # --- 2. testing parameters -----------------------------------------------------
 echo "==> testing parameters"
-make --no-print-directory set-parameters PGVER="$PGVER" SUDO_PASSWORD="$PW" | grep -E "^(==>|  !!)|=" | sed 's/^/    /'
+make --no-print-directory set-parameters PGVER="$PGVER" SUDO_PASSWORD="$PW" JIT="$JIT" | grep -E "^(==>|  !!)|=" | sed 's/^/    /'
 
 # --- 3. pause automatic upgrades ----------------------------------------------
 stopped=""
@@ -199,6 +205,7 @@ resume_upgrades
 
 # --- 5. check the run against the protocol -------------------------------------
 echo "==> checking $RUN_DIR"
+JIT_NOW="$(psqlv postgres "SHOW jit")" JIT_WANT="$JIT" \
 python3 - "$RUN_DIR" "$DB" "$CLOCK_KHZ" "$PG_MINOR" "$T_LO" "$T_HI" "$CSTATE" "$(bash run/cstate_control.sh resolve "$CSTATE")" <<'EOF'
 import csv, gzip, os, sys
 d, db, khz, pg, t_lo, t_hi, cst, cst_off = sys.argv[1:]
@@ -246,6 +253,10 @@ if os.path.exists(cpath) or os.path.exists(cpath + ".gz"):
             print(f"    {ph:16s} " + ", ".join(f"{k[:-4]} {v:.1f}%" for v, k in top))
 elif cst != "none":
     bad.append("no query_cstate CSV")
+jit_now, jit_want = os.environ.get("JIT_NOW", ""), os.environ.get("JIT_WANT", "")
+print(f"    jit              {jit_now or '?'} after the run{'' if jit_want else ' (version default)'}")
+if jit_want and jit_now != jit_want:
+    bad.append(f"jit is {jit_now or '?'}, not {jit_want}")
 if not gate:
     bad.append("no entries ran")
 print("CHECK " + ("OK" if not bad else "FAILED: " + "; ".join(bad)))

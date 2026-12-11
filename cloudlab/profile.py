@@ -97,8 +97,8 @@ if params.nodeTypes.strip() and not all(re.match(r"^[a-z0-9][a-z0-9-]*$", t) for
     pc.reportError(portal.ParameterError("Node type names like m510,m510,c6620", ["nodeTypes"]))
 if params.nodeCount < 1 and not params.nodeTypes.strip():
     pc.reportError(portal.ParameterError("At least one node is needed", ["nodeCount"]))
-if params.pgVersion not in ("15", "16", "17", "18"):
-    pc.reportError(portal.ParameterError("bootstrap_ubuntu.sh pins 15, 16, 17 and 18 only",
+if params.pgVersion not in ("15", "16", "17", "18", "19"):
+    pc.reportError(portal.ParameterError("bootstrap_ubuntu.sh pins 15, 16, 17, 18 and 19 only",
                                          ["pgVersion"]))
 if not SIZE.match(params.sharedBuffers):
     pc.reportError(portal.ParameterError("Use a size like 4GB or 512MB", ["sharedBuffers"]))

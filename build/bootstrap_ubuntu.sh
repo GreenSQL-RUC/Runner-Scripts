@@ -11,7 +11,8 @@
 #     Ubuntu's own repos carry only ONE PostgreSQL major, and this harness
 #     compares several side by side;
 #   - the requested PostgreSQL majors (default 15 16 17 18; PG14 leaves
-#     community support in November 2026 and is no longer built). Installing
+#     community support in November 2026 and is no longer built; PG19 is
+#     pinned below and installed when asked for, e.g. bootstrap_ubuntu.sh 19). Installing
 #     each one auto-creates and starts its own `main` cluster on its own port,
 #     which is exactly what pg_lsclusters / pg_ctlcluster (used everywhere
 #     here) expect.
@@ -33,6 +34,7 @@
 #   sudo bash bootstrap_ubuntu.sh "18"         # just PG18
 #   sudo bash bootstrap_ubuntu.sh "15 16 17 18"
 #   sudo FORCE_MINOR=1 bash bootstrap_ubuntu.sh "18"   # move PG18 to the pinned minor
+#   sudo bash bootstrap_ubuntu.sh "19"         # add PG19 next to the others
 #
 # NOTE: the energy runner (`make run`) additionally needs Intel RAPL and the
 # 'msr' kernel module at run time (`sudo modprobe msr`); that is a runtime knob,
@@ -42,13 +44,15 @@ set -euo pipefail
 
 VERS="${*:-15 16 17 18}"
 
-# Pinned minor per major: newest PGDG release on 2026-09-18. Keep in step with
-# the "PostgreSQL versions" section of README.md when bumping.
+# Pinned minor per major: newest PGDG release on 2026-09-18 (15-18); 19.0 is
+# PG19's first release (added 2026-12-03). Keep in step with the "PostgreSQL
+# versions" section of README.md when bumping.
 declare -A PIN_MINOR=(
     [15]=15.19
     [16]=16.15
     [17]=17.11
     [18]=18.6
+    [19]=19.0
 )
 PIN_FILE=/etc/apt/preferences.d/greensql-postgresql
 
@@ -93,15 +97,18 @@ setup_pgdg
 # that minor on install and REFUSES to upgrade away from it (a newer minor in
 # the repo sits at the default priority 500). Server, client, contrib-style
 # add-ons (postgresql-18-*) and the -dev package all follow the same pin.
+# The file always holds EVERY major in PIN_MINOR, not only the ones this call
+# installs: it is rewritten each time, and a call for one version (e.g. "19",
+# or build_stackoverflow.sh provisioning a missing cluster) must not drop the
+# other majors' pins (apt would then upgrade them to the newest minor).
 if [ "${PIN_MINOR:-1}" != "0" ]; then
     echo "==> pinning minors in $PIN_FILE"
-    : > "$PIN_FILE.tmp"
     for v in $VERS; do
-        minor="${PIN_MINOR[$v]:-}"
-        if [ -z "$minor" ]; then
-            echo "  !! no pinned minor for PG$v in PIN_MINOR - it will float to the newest" >&2
-            continue
-        fi
+        [ -n "${PIN_MINOR[$v]:-}" ] || echo "  !! no pinned minor for PG$v in PIN_MINOR - it will float to the newest" >&2
+    done
+    : > "$PIN_FILE.tmp"
+    for v in $(printf '%s\n' "${!PIN_MINOR[@]}" | sort -n); do
+        minor="${PIN_MINOR[$v]}"
         printf 'Package: postgresql-%s postgresql-client-%s postgresql-%s-* postgresql-server-dev-%s\nPin: version %s*\nPin-Priority: 1001\n\n' \
             "$v" "$v" "$v" "$v" "$minor" >> "$PIN_FILE.tmp"
     done

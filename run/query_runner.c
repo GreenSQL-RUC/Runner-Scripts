@@ -204,6 +204,13 @@ static void make_run_id(char *buf, size_t buf_size) {
  * max_parallel_workers_per_gather for every query, STATEMENT_TIMEOUT (seconds)
  * has the SERVER cancel a runaway execution so an unattended sweep moves on.
  */
+/* PSQL: the psql binary (a path, e.g. /usr/lib/postgresql/18/bin/psql), so
+ * the client stays fixed whichever servers are installed. Debian's /usr/bin/psql
+ * wrapper always runs the NEWEST installed client, so installing a new major
+ * (PG19) would silently switch every run to its psql. run_warm_stepup.sh sets
+ * it (PSQL_VER); unset = "psql" via the wrapper, as before. */
+static const char *PSQL_BIN = "psql";
+
 static const char *build_psql_env_prefix(const char *port, const char *workers,
                                          const char *stmt_timeout) {
     static char buf[256];
@@ -232,8 +239,8 @@ static const char *query_pg_version(const char *env_prefix, const char *db_user,
     static char buf[64] = "unknown";
     char cmd[MAX_CMD];
     int n = snprintf(cmd, sizeof(cmd),
-                     "sudo -n -u %s %spsql -d %s -tAc \"SHOW server_version\" 2>/dev/null",
-                     db_user, env_prefix, db_name);
+                     "sudo -n -u %s %s%s -d %s -tAc \"SHOW server_version\" 2>/dev/null",
+                     db_user, env_prefix, PSQL_BIN, db_name);
     if (n <= 0 || n >= (int)sizeof(cmd)) return buf;
     FILE *p = popen(cmd, "r");
     if (!p) return buf;
@@ -964,13 +971,13 @@ static void write_catalog_snapshot(const char *catalog_file, const char *env_pre
     if (!out) return;
     char cmd[MAX_CMD];
     int n = snprintf(cmd, sizeof(cmd),
-        "sudo -n -u %s %spsql -d %s -tA -F',' -c \""
+        "sudo -n -u %s %s%s -d %s -tA -F',' -c \""
         "SELECT n.nspname, c.relname, c.relkind, c.reltuples::bigint, c.relpages, "
         "pg_relation_size(c.oid), pg_indexes_size(c.oid), pg_total_relation_size(c.oid) "
         "FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
         "WHERE n.nspname NOT IN ('pg_catalog','information_schema','pg_toast') "
         "AND c.relkind IN ('r','i','m','p') ORDER BY n.nspname, c.relname\" 2>/dev/null",
-        db_user, env_prefix, db_name);
+        db_user, env_prefix, PSQL_BIN, db_name);
     if (n <= 0 || n >= (int)sizeof(cmd)) { fclose(out); return; }
     FILE *p = popen(cmd, "r");
     if (!p) { fclose(out); return; }
@@ -1350,6 +1357,16 @@ int main(void) {
     const char *pg_port      = env_or("PGPORT", "");
     const char *workers      = env_or("WORKERS", "");
     const char *stmt_timeout = env_or("STATEMENT_TIMEOUT", "");
+    {
+        const char *pb = env_or("PSQL", "");
+        if (*pb) {
+            if (strpbrk(pb, " '\"`$;&|<>") || access(pb, X_OK) != 0) {
+                fprintf(stderr, "PSQL=%s: not an executable path without spaces/quotes\n", pb);
+                return 1;
+            }
+            PSQL_BIN = pb;
+        }
+    }
     const char *env_prefix   = build_psql_env_prefix(pg_port, workers, stmt_timeout);
     const char *pg_version   = query_pg_version(env_prefix, db_user, db_name);
 
@@ -1362,6 +1379,7 @@ int main(void) {
     printf("  QUERY_DIR         = %s\n", query_dir);
     printf("  LOGS_DIR          = %s  (query_timing_/query_samples_/query_catalog_%s.csv)\n", logs_dir, db_name);
     printf("  DB_NAME / DB_USER = %s / %s\n", db_name, db_user);
+    printf("  PSQL              = %s\n", PSQL_BIN);
     printf("  PGPORT            = %s  (server reports %s)\n", *pg_port ? pg_port : "(psql default)", pg_version);
     printf("  RUN_ID            = %s\n", run_id);
     printf("  WARMUP            = %d single-copy warm-ups (the first primes the cache)\n", warmup);
@@ -1500,8 +1518,8 @@ int main(void) {
         int n = snprintf(cmd, sizeof(cmd),
                          /* ON_ERROR_STOP makes psql exit non-zero on a failed
                           * statement, so failures are logged as failures. */
-                         "sudo -n -u %s %spsql -d %s -v ON_ERROR_STOP=1 -f \"%s\" > \"%s\" 2>&1",
-                         db_user, env_prefix, db_name, batch_tmp, out_tmp);
+                         "sudo -n -u %s %s%s -d %s -v ON_ERROR_STOP=1 -f \"%s\" > \"%s\" 2>&1",
+                         db_user, env_prefix, PSQL_BIN, db_name, batch_tmp, out_tmp);
         if (n <= 0 || n >= (int)sizeof(cmd)) { fprintf(stderr, "Command too long for %s, skipping\n", query_id); continue; }
 
         printf("[%d/%d] %s (%d warmup + step-up", q + 1, count, query_id, warmup);

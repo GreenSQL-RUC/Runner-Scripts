@@ -19,6 +19,8 @@
 #   min_parallel_index_scan_size     = PostgreSQL's default 512kB (MIN_PARALLEL_INDEX_SCAN_SIZE overrides)
 #   io_combine_limit                 = 1MB    (PG18+; needs io_max_combine_limit)
 #   io_max_combine_limit             = 1MB    (PG18+, restart)
+#   jit                              = PostgreSQL's default (JIT=on|off overrides;
+#                                      the default is on up to PG18, off from PG19)
 #
 # GUCs a version does not have (the io_* ones before PG18) are skipped with a
 # note. A restart is always done, since shared_buffers and io_max_combine_limit
@@ -67,6 +69,8 @@ MPWG="${MAX_PARALLEL_WORKERS_PER_GATHER:-4}"
 MPW="${MAX_PARALLEL_WORKERS:-}"
 MPTSS="${MIN_PARALLEL_TABLE_SCAN_SIZE:-}"
 MPISS="${MIN_PARALLEL_INDEX_SCAN_SIZE:-}"
+JIT="${JIT:-}"
+[[ -z "$JIT" || "$JIT" = on || "$JIT" = off ]] || { echo "!! JIT must be on, off or unset (the version's default), got '$JIT'; aborting" >&2; exit 1; }
 for v in "$SHARED_BUFFERS" "$EFFECTIVE_CACHE_SIZE"; do
     [[ "$v" =~ ^[0-9]+(MB|GB)$ ]] || { echo "!! sizes must look like 512MB or 4GB, got '$v'; aborting" >&2; exit 1; }
 done
@@ -90,6 +94,7 @@ PAIRS=(
     "min_parallel_index_scan_size=${MPISS:-DEFAULT}"
     "io_max_combine_limit=1MB"
     "io_combine_limit=1MB"
+    "jit=${JIT:-DEFAULT}"
 )
 
 VERS="${*:-18}"

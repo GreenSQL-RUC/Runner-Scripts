@@ -129,6 +129,30 @@ decision is in `queries/stackoverflow/SQLStorm.selection.csv`
   a box already on a different minor is left alone with a warning unless
   `FORCE_MINOR=1` is set (`PIN_MINOR=0` disables pinning altogether). Bumping
   a pin is a change in the thing being measured: note it next to the results.
+  The pin file always lists every major in `PIN_MINOR` (before 2026-12-03 it was
+  rewritten with only the majors of that call, so `bootstrap_ubuntu.sh 19` or a
+  `build-stackoverflow` that provisioned one cluster dropped the other pins).
+- **PG19** (19.0, the first release, added 2026-12-03) is pinned too but not in
+  the default lists: `sudo bash build/bootstrap_ubuntu.sh 19`, then
+  `make build-stackoverflow PGVER=19 SKIP_QUERIES=1` and `make set-parameters
+  SET_VERS=19`; `PGVER=19` works in `make warm-stepup` and
+  `compare/run_compare.sh` (RUNID `..._pg19_...`), `PGVERS="... 19"` in sweeps.
+  All eleven testing GUCs exist in 19. Defaults that changed from 18 and affect
+  a run (checked on laptop 1): **`jit` off** (on in 18; with it matched,
+  19 and 18 time the same on most queries - it accounts for most of 19's apparent
+  speed-up), `default_toast_compression` lz4 (the loaded StackOverflow DB is
+  1208 MB vs 1175 MB), `max_locks_per_transaction` 128, `log_lock_waits` on;
+  new: `enable_eager_aggregate` on, `timing_clock_source` (auto = tsc, which
+  makes EXPLAIN ANALYZE's own timing cheaper), `io_min_workers` /
+  `io_max_workers` 2 / 8 replace `io_workers` 3. Installing it also moves
+  `libpq5` to 19.0 (psql 19 needs it; older clients are fine with it).
+- **psql client.** Debian's `/usr/bin/psql` always runs the newest installed
+  client, whichever server it talks to: every run before PG19 used psql 18 on
+  the laptops (the only version on a CloudLab node). So the measured queries
+  run through a named client, `PSQL_VER` (`run/psql_client.sh`): `auto` (the
+  default) = the newest installed client up to 18, so installing PG19 changes
+  nothing for any run; `newest`; or a major. `summary.txt` records the client
+  and the libpq5 version.
 
 ## Running on Windows (WSL2)
 
@@ -423,7 +447,9 @@ only; default `none` leaves them alone, restored after the run like the clock),
 `CSTATE_LOG=1` (C-state residency per window, `query_cstate_<db>.csv`),
 `RAPL_SAMPLE_MS=0` (> 0: RAPL power every N ms inside every window,
 `query_trace_<db>.csv`), `SMT=keep|on|off` (warm-stepup only; hyperthreading
-for the run, restored after). Note: with `CSTATE=max=C1E` or `max=C1` and SMT
+for the run, restored after), `PSQL_VER=auto` (the psql client of the measured
+queries: auto = newest installed up to 18, `newest`, or a major; see
+PostgreSQL versions). Note: with `CSTATE=max=C1E` or `max=C1` and SMT
 on, an idle sibling thread keeps its core split and a busy PostgreSQL backend
 runs at well under half its normal IPC (Latitude 7490: queries x1.6-2.8
 slower); `make smt-cstate-check` tests a machine for it.

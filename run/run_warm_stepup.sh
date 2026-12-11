@@ -47,7 +47,11 @@
 # WORKERS THERMAL_EQUALISE T_LO T_HI PREHEAT_MAX_S COOLDOWN_MAX_S PREHEAT_S
 # FIX_CLOCK BATCH_CAP_SLOW SLOW_COPY_SEC IDLE_BASELINE_S IDLE_AFTER_S
 # WARMUP_FAIL_SKIP SIZE_ORDER SIZE_SEED COMPRESS_LOGS KEEP_UNCOMPRESSED CSTATE
-# CSTATE_LOG RAPL_SAMPLE_MS SMT DRYRUN BIN.
+# CSTATE_LOG RAPL_SAMPLE_MS SMT PSQL_VER DRYRUN BIN.
+#
+# PSQL_VER: the psql client the measured queries run through (run/psql_client.sh):
+# auto (default) = the newest installed client up to 18, the one every run so
+# far used, so installing PG19 does not move runs to psql 19; newest; or <N>.
 #
 # SMT: keep (default), on or off - hyperthreading for the whole run
 # (run/smt_control.sh), restored at the end. Matters with CSTATE=max=C1E or
@@ -125,6 +129,7 @@ CSTATE="${CSTATE:-none}"
 CSTATE_LOG="${CSTATE_LOG:-1}"
 RAPL_SAMPLE_MS="${RAPL_SAMPLE_MS:-0}"
 SMT="${SMT:-keep}"
+PSQL_VER="${PSQL_VER:-auto}"
 T_LO="${T_LO:-55}"; T_HI="${T_HI:-60}"; PREHEAT_MAX_S="${PREHEAT_MAX_S:-60}"
 COOLDOWN_MAX_S="${COOLDOWN_MAX_S:-120}"; PREHEAT_S="${PREHEAT_S:-30}"
 [ "$DRYRUN" = "" ] && DRYRUN=0
@@ -136,6 +141,8 @@ case "$SIZE_ORDER" in
 esac
 cstate_disables="$(bash "$HERE/cstate_control.sh" resolve "$CSTATE")" || { echo "!! CSTATE=$CSTATE; aborting" >&2; exit 1; }
 case "$SMT" in keep|on|off) ;; *) echo "!! SMT=$SMT: expected keep, on or off; aborting" >&2; exit 1 ;; esac
+PSQL="$(bash "$HERE/psql_client.sh" "$PSQL_VER")" || { echo "!! PSQL_VER=$PSQL_VER; aborting" >&2; exit 1; }
+psql_client="$("$PSQL" --version 2>/dev/null)"
 if ! [[ "$RAPL_SAMPLE_MS" =~ ^[0-9]+$ ]]; then
     echo "!! RAPL_SAMPLE_MS=$RAPL_SAMPLE_MS: expected milliseconds (0 = off); aborting" >&2; exit 1
 fi
@@ -296,6 +303,7 @@ echo "==> run_id=$RUNID  order ($total entries) -> $saved_order"
 echo "warm step-up: PG$PGVER  DB=$DB_NAME  DIR=$DIR  BATCH_SIZES='$BATCH_SIZES'$own_note  WARMUP=$WARMUP  RUNS=$RUNS  REPEATS=$REPEATS"
 echo "  thermal: $thermal_policy   fix_clock: $FIX_CLOCK (ceiling ${CLOCK_MAX_KHZ:-base freq})   batch cap: ${BATCH_CAP_SLOW:-none}"
 echo "  size order: $size_note   idle before/after: ${IDLE_BASELINE_S}s / ${IDLE_AFTER_S}s"
+echo "  psql client: $PSQL ($psql_client)"
 echo "  c-states: $CSTATE${cstate_disables:+ (disables $cstate_disables)}   smt: $SMT   rapl trace: $([ "$RAPL_SAMPLE_MS" -gt 0 ] && echo "${RAPL_SAMPLE_MS} ms" || echo off)"
 [ "$SIZE_ORDER" != fixed ] && size_table
 echo "  logs -> $RUN_DIR/  ($total entries)$([ "$DRYRUN" = 1 ] && echo '   [DRY RUN]')"
@@ -382,7 +390,7 @@ for i in "${!ORDER[@]}"; do
            BATCH_CAP_SLOW="$BATCH_CAP_SLOW" SLOW_COPY_SEC="$SLOW_COPY_SEC" \
            IDLE_BASELINE_S="$IDLE_BASELINE_S" IDLE_AFTER_S="$IDLE_AFTER_S" WARMUP_FAIL_SKIP="$WARMUP_FAIL_SKIP" \
            RAPL_OPTIONAL="${RAPL_OPTIONAL:-}" RAPL_BACKEND="${RAPL_BACKEND:-}" \
-           CSTATE_POLICY="$CSTATE" CSTATE_LOG="$CSTATE_LOG" RAPL_SAMPLE_MS="$RAPL_SAMPLE_MS" \
+           CSTATE_POLICY="$CSTATE" CSTATE_LOG="$CSTATE_LOG" RAPL_SAMPLE_MS="$RAPL_SAMPLE_MS" PSQL="$PSQL" \
            "$BIN/query_runner" >> "$console" 2>&1; then
         echo "  ok"; ok=$((ok + 1))
     else
@@ -428,6 +436,8 @@ throttle_msgs_after=$(dmesg 2>/dev/null | grep -ci 'clock throttled\|temperature
     echo "warmup_fail_skip:   $WARMUP_FAIL_SKIP"
     echo "workers:            ${WORKERS:-planner default}"
     echo "port:               $PORT"
+    echo "psql_client:        $PSQL ($psql_client; PSQL_VER=$PSQL_VER)"
+    echo "libpq5:             $(dpkg-query -W -f='${Version}' libpq5 2>/dev/null || echo '?')"
     echo "logs_root:          $LOGS_ROOT"
     echo "run_dir:            $RUN_DIR"
     echo "order_file:         ${ORDER_FILE:-(generated)}"

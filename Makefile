@@ -146,6 +146,9 @@ CSTATE_LOG ?= 1
 RAPL_SAMPLE_MS ?= 0
 # warm-stepup: hyperthreading for the run (run/smt_control.sh): keep (default), on, off.
 SMT ?= keep
+# psql client for the measured queries (run/psql_client.sh): auto = newest
+# installed client up to 18 (what every run so far used), newest, or <N>.
+PSQL_VER ?= auto
 # smt-cstate-check: policies (empty = all + the shallowest sleep states), clock
 # (none = leave it; kHz, base or max pins it), repetitions per policy.
 SMT_POLICIES ?=
@@ -174,6 +177,8 @@ MAX_PARALLEL_WORKERS_PER_GATHER ?= 4
 MAX_PARALLEL_WORKERS            ?=
 MIN_PARALLEL_TABLE_SCAN_SIZE    ?=
 MIN_PARALLEL_INDEX_SCAN_SIZE    ?=
+# jit: on | off | empty = the version's default (on up to PG18, off from PG19)
+JIT                             ?=
 # Versions set-parameters / reset-parameters act on (default: PGVER).
 SET_VERS ?= $(PGVER)
 
@@ -222,7 +227,7 @@ THERMAL_ENV = THERMAL_EQUALISE="$(THERMAL_EQUALISE)" T_LO="$(T_LO)" T_HI="$(T_HI
 WARM_ENV = $(COMMON_ENV) $(THERMAL_ENV) WARMUP="$(WARMUP)" BATCH_SIZES="$(BATCH_SIZES)" \
            RUNS="$(RUNS)" REPEATS="$(REPEATS)" RUNID="$(RUNID)" ORDER_FILE="$(ORDER_FILE)" \
            SIZE_ORDER="$(SIZE_ORDER)" SIZE_SEED="$(SIZE_SEED)" COMPRESS_LOGS="$(COMPRESS_LOGS)" KEEP_UNCOMPRESSED="$(KEEP_UNCOMPRESSED)" \
-           CSTATE="$(CSTATE)" SMT="$(SMT)" \
+           CSTATE="$(CSTATE)" SMT="$(SMT)" PSQL_VER="$(PSQL_VER)" \
            SIGLESS_ADDR="$(SIGLESS_ADDR)" SIGLESS_CHANNEL="$(SIGLESS_CHANNEL)"
 
 SWEEP_ENV = $(WARM_ENV) PGVERS="$(PGVERS)" DBS="$(DBS)" \
@@ -299,7 +304,8 @@ check-pg:
 # One plain warm pass: WARMUP warm-ups then RUNS batches at each BATCH_SIZES
 # size, per query, no restarts. Rows -> $(LOGS_DIR)/query_{timing,samples,catalog}_<db>.csv
 run: $(BIN)/query_runner check-pg
-	@mkdir -p "$(LOGS_DIR)"; $(call SUDO_RUN,$(WARM_ENV),$(CLOCK_WRAP) $(BIN)/query_runner)
+	@mkdir -p "$(LOGS_DIR)"; psql_bin="$$(bash $(RUN)/psql_client.sh "$(PSQL_VER)")" || exit 1; \
+	$(call SUDO_RUN,$(WARM_ENV) PSQL="$$psql_bin",$(CLOCK_WRAP) $(BIN)/query_runner)
 
 # Cold-cache runs: cache drop + cluster restart before EVERY execution, RUNS
 # executions per query. Rows -> $(LOGS_DIR)/query_cold_<db>.csv
@@ -401,7 +407,7 @@ set-parameters:
 	@$(SUDO_PRIME) || { echo "sudo authentication failed"; exit 1; }; \
 	  sudo -n env SHARED_BUFFERS="$(SHARED_BUFFERS)" EFFECTIVE_CACHE_SIZE="$(EFFECTIVE_CACHE_SIZE)" \
 	    MAX_PARALLEL_WORKERS_PER_GATHER="$(MAX_PARALLEL_WORKERS_PER_GATHER)" MAX_PARALLEL_WORKERS="$(MAX_PARALLEL_WORKERS)" \
-	    MIN_PARALLEL_TABLE_SCAN_SIZE="$(MIN_PARALLEL_TABLE_SCAN_SIZE)" MIN_PARALLEL_INDEX_SCAN_SIZE="$(MIN_PARALLEL_INDEX_SCAN_SIZE)" \
+	    MIN_PARALLEL_TABLE_SCAN_SIZE="$(MIN_PARALLEL_TABLE_SCAN_SIZE)" MIN_PARALLEL_INDEX_SCAN_SIZE="$(MIN_PARALLEL_INDEX_SCAN_SIZE)" JIT="$(JIT)" \
 	    bash $(RUN)/set_test_parameters.sh $(SET_VERS)
 
 reset-parameters:
@@ -486,4 +492,4 @@ help:
 	@echo "  THERMAL_EQUALISE=$(THERMAL_EQUALISE) (T_LO=$(T_LO) T_HI=$(T_HI))  FIX_CLOCK=$(FIX_CLOCK) CLOCK_MAX_KHZ='$(CLOCK_MAX_KHZ)'  BATCH_CAP_SLOW='$(BATCH_CAP_SLOW)'"
 	@echo "  SIZE_ORDER=$(SIZE_ORDER) SIZE_SEED='$(SIZE_SEED)'  IDLE_AFTER_S=$(IDLE_AFTER_S)  COMPRESS_LOGS=$(COMPRESS_LOGS)"
 	@echo "  IDLE_BASELINE_S=$(IDLE_BASELINE_S)  WARMUP_FAIL_SKIP=$(WARMUP_FAIL_SKIP)  DRYRUN='$(DRYRUN)'  SUDO_PASSWORD=(set)"
-	@echo "  CSTATE=$(CSTATE)  CSTATE_LOG=$(CSTATE_LOG)  RAPL_SAMPLE_MS=$(RAPL_SAMPLE_MS)  CSTATE_POLICIES='$(CSTATE_POLICIES)'  SMT=$(SMT)"
+	@echo "  CSTATE=$(CSTATE)  CSTATE_LOG=$(CSTATE_LOG)  RAPL_SAMPLE_MS=$(RAPL_SAMPLE_MS)  CSTATE_POLICIES='$(CSTATE_POLICIES)'  SMT=$(SMT)  PSQL_VER=$(PSQL_VER)"
