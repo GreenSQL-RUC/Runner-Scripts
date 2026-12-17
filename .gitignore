@@ -50,6 +50,7 @@ pginstall2.csv
 # from the curated plans/tpch_idx/ files).
 /outputs/sqlstorm/
 /plans/sqlstorm/
+/plans/pg16
 
 # Python bytecode caches (compare/build_compare_set.py imports test/build_slope_sample.py).
 __pycache__/

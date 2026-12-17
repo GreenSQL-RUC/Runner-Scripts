@@ -47,7 +47,7 @@
  *   WARMUP BATCH_SIZES RUNS RUN_ID SKIP_CATALOG
  *   THERMAL_EQUALISE T_LO T_HI PREHEAT_MAX_S COOLDOWN_MAX_S PREHEAT_S
  *   BATCH_CAP_SLOW SLOW_COPY_SEC PREV_END_EPOCH SIGLESS_ADDR SIGLESS_CHANNEL ROOT
- *   IDLE_BASELINE_S IDLE_AFTER_S WARMUP_FAIL_SKIP
+ *   IDLE_BASELINE_S IDLE_AFTER_S IDLE_SETTLE_S WARMUP_FAIL_SKIP
  */
 
 #include <stdio.h>
@@ -89,6 +89,7 @@
 #define MAX_QUERIES 32768
 #define MAX_CMD     (2 * PATH_MAX + 512)
 #define MAX_CPUS    256
+#define MAX_PKG_TEMP 8      /* further sockets' package sensors */
 
 /* ================================================================== */
 /* Small helpers                                                       */
@@ -272,7 +273,8 @@ static const char *query_pg_version(const char *env_prefix, const char *db_user,
  * Discovered once; anything missing just leaves its column empty.
  */
 typedef struct {
-    char pkg_temp[PATH_MAX];
+    char pkg_temp[PATH_MAX];            /* the first socket's sensor          */
+    char more_pkg[MAX_PKG_TEMP][PATH_MAX]; int n_more_pkg;   /* the other sockets' */
     char core_temp[MAX_CPUS][PATH_MAX]; int n_core_temp;
     char cur_freq[MAX_CPUS][PATH_MAX];  int n_cur_freq;
     char core_thr[MAX_CPUS][PATH_MAX];  int n_core_thr;
@@ -282,15 +284,22 @@ typedef struct {
 
 static sensors_t S;
 
+/* One package sensor per socket: the first is pkg_temp, the rest more_pkg. */
+static void add_pkg_temp(const char *path) {
+    if (!*S.pkg_temp) snprintf(S.pkg_temp, sizeof(S.pkg_temp), "%s", path);
+    else if (S.n_more_pkg < MAX_PKG_TEMP) snprintf(S.more_pkg[S.n_more_pkg++], PATH_MAX, "%s", path);
+}
+
 static void discover_sensors(void) {
     char name[64], label[64], path[PATH_MAX], fallback[PATH_MAX] = "";
     memset(&S, 0, sizeof(S));
 
-    int amd_rank = 0;                          /* k10temp package: 1 Tctl, 2 Tdie */
     for (int h = 0; h < 64; h++) {
         snprintf(path, sizeof(path), "/sys/class/hwmon/hwmon%d/name", h);
         if (read_first_line(path, name, sizeof(name)) != 0) continue;
-        if (strcmp(name, "k10temp") == 0) {
+        if (strcmp(name, "k10temp") == 0) {     /* one hwmon device per socket */
+            int amd_rank = 0;                   /* package sensor: 1 Tctl, 2 Tdie */
+            char best[PATH_MAX] = "";
             for (int t = 1; t < 64; t++) {
                 char lpath[PATH_MAX];
                 snprintf(path, sizeof(path), "/sys/class/hwmon/hwmon%d/temp%d_input", h, t);
@@ -298,13 +307,14 @@ static void discover_sensors(void) {
                 snprintf(lpath, sizeof(lpath), "/sys/class/hwmon/hwmon%d/temp%d_label", h, t);
                 if (read_first_line(lpath, label, sizeof(label)) != 0) continue;
                 int rank = !strcmp(label, "Tdie") ? 2 : !strcmp(label, "Tctl") ? 1 : 0;
-                if (rank > amd_rank) {                  /* the first socket's best */
-                    snprintf(S.pkg_temp, sizeof(S.pkg_temp), "%s", path);
+                if (rank > amd_rank) {
+                    snprintf(best, sizeof(best), "%s", path);
                     amd_rank = rank;
                 } else if (!strncmp(label, "Tccd", 4) && S.n_core_temp < MAX_CPUS) {
                     snprintf(S.core_temp[S.n_core_temp++], PATH_MAX, "%s", path);
                 }
             }
+            if (*best) add_pkg_temp(best);
             continue;
         }
         if (strcmp(name, "coretemp") != 0) continue;
@@ -315,7 +325,7 @@ static void discover_sensors(void) {
             char lpath[PATH_MAX];
             snprintf(lpath, sizeof(lpath), "/sys/class/hwmon/hwmon%d/temp%d_label", h, t);
             if (read_first_line(lpath, label, sizeof(label)) == 0 && strncmp(label, "Package id", 10) == 0) {
-                if (!*S.pkg_temp) snprintf(S.pkg_temp, sizeof(S.pkg_temp), "%s", path);
+                add_pkg_temp(path);
             } else if (S.n_core_temp < MAX_CPUS) {
                 snprintf(S.core_temp[S.n_core_temp++], PATH_MAX, "%s", path);
             }
@@ -342,10 +352,15 @@ static void discover_sensors(void) {
     S.proc_mhz = (S.n_cur_freq == 0);
 }
 
-/* Package temperature in C, or NAN. */
+/* Package temperature in C, or NAN. With several sockets, the hottest one:
+ * PostgreSQL can land on any of them. */
 static double read_pkg_temp_c(void) {
     if (!*S.pkg_temp) return NAN;
     long milli = read_long_file(S.pkg_temp, LONG_MIN);
+    for (int i = 0; i < S.n_more_pkg; i++) {
+        long m = read_long_file(S.more_pkg[i], LONG_MIN);
+        if (m > milli) milli = m;
+    }
     return milli == LONG_MIN ? NAN : milli / 1000.0;
 }
 
@@ -1070,6 +1085,8 @@ typedef struct {
     FILE *log, *samples;
     FILE *percore;                 /* query_percore_<db>.csv, NULL without per-core counters */
     int ncores;
+    int npkgs;                     /* sockets with their own columns there (0 on one socket) */
+    double idle_settle_s;          /* IDLE_SETTLE_S: wait this long before an idle window */
     FILE *cstate;                  /* query_cstate_<db>.csv, NULL with CSTATE_LOG=0 / no cpuidle */
     const char *cst_policy;        /* CSTATE_POLICY as applied by run/cstate_control.sh */
     FILE *trace;                   /* query_trace_<db>.csv, NULL unless RAPL_SAMPLE_MS > 0 */
@@ -1191,6 +1208,8 @@ static batch_result run_one_batch(runner_state *st, const char *cmd, const char 
                 ts, st->run_id, st->pg_version, query_id, phase, batch_index, copies,
                 br.elapsed, start_ep, end_ep);
         for (int c = 0; c < st->ncores; c++) fprintf(st->percore, ",%.6f", pc[c]);
+        rapl_pkg_last(pc);
+        for (int c = 0; c < st->npkgs; c++) fprintf(st->percore, ",%.6f", pc[c]);
         fprintf(st->percore, "\n");
         fflush(st->percore);
     }
@@ -1219,12 +1238,18 @@ static batch_result run_one_batch(runner_state *st, const char *cmd, const char 
  * state those batches start from. A server package idles at tens of watts and
  * that draw is billed for every second a batch runs; net energy is
  * rapl_*_j - idle_*_w x elapsed_sec. The sampler runs as it does for a batch.
+ * IDLE_SETTLE_S > 0 waits that long before either window, unrecorded, so a
+ * short window does not start on the last query's power tail.
  * after=1 (IDLE_AFTER_S > 0): the same window just after the query's last
  * batch, i.e. the cool-down tail the batches leave behind. */
 static void measure_idle(FILE *out, const runner_state *st, const char *query_id, double secs, int after) {
     double a[RAPL_MAX_ZONES], b[RAPL_MAX_ZONES], e[4];
     int present[4];
     cst_snap cs0, cs1;
+    if (st->idle_settle_s > 0) {           /* let the last query's tail pass first */
+        struct timespec w = { (time_t)st->idle_settle_s, (long)((st->idle_settle_s - floor(st->idle_settle_s)) * 1e9) };
+        nanosleep(&w, NULL);
+    }
     if (st->cstate) cst_snapshot(&cs0);
     trace_ctx tr = make_trace(st, query_id, after ? "idle_after" : "idle", 0, 0);
     sampler_t sm; sampler_start(&sm, &tr);
@@ -1260,6 +1285,8 @@ static void measure_idle(FILE *out, const runner_state *st, const char *query_id
         fprintf(st->percore, "%s,%s,%s,%s,%s,,,%.6f,%.3f,%.3f",
                 ts, st->run_id, st->pg_version, query_id, after ? "idle_after" : "idle", el, start_ep, end_ep);
         for (int c = 0; c < st->ncores; c++) fprintf(st->percore, ",%.6f", pc[c]);
+        rapl_pkg_split(a, b, pc);
+        for (int c = 0; c < st->npkgs; c++) fprintf(st->percore, ",%.6f", pc[c]);
         fprintf(st->percore, "\n");
         fflush(st->percore);
     }
@@ -1458,12 +1485,14 @@ int main(void) {
      * physical core, named by its first CPU. Same window as rapl_core_j, which
      * is the row's sum. */
     st.ncores = rapl_percore_count();
+    st.npkgs = rapl_pkg_count() > 1 ? rapl_pkg_count() : 0;   /* several sockets: the split of rapl_pkg_j */
     if (st.ncores > 0) {
-        char *hdr = malloc(256 + (size_t)st.ncores * 24);
+        char *hdr = malloc(256 + (size_t)(st.ncores + st.npkgs) * 24);
         if (!hdr) { fprintf(stderr, "out of memory\n"); return 1; }
         int len = sprintf(hdr, "timestamp_utc,run_id,pg_version,query,phase,batch_index,batchnum,"
                                "elapsed_sec,start_epoch,end_epoch");
         for (int c = 0; c < st.ncores; c++) len += sprintf(hdr + len, ",core%d_j", rapl_percore_cpu(c));
+        for (int c = 0; c < st.npkgs; c++) len += sprintf(hdr + len, ",pkg%d_j", rapl_pkg_id(c));
         sprintf(hdr + len, "\n");
         st.percore = open_csv_append(percore_file, hdr);
         free(hdr);
@@ -1473,6 +1502,9 @@ int main(void) {
     /* C-state residency, one row per batch / idle window. Columns follow the
      * machine's cpuidle states and package MSRs, so they are fixed per box. */
     st.cst_policy = cst_policy;
+    st.idle_settle_s = env_double("IDLE_SETTLE_S", 0);
+    if (st.idle_settle_s > 0 && idle_out)
+        printf("  IDLE_SETTLE_S     = %.2f s before each idle window (not recorded)\n", st.idle_settle_s);
     int n_cst = cst_init();
     if (cstate_log && n_cst > 0) {
         char hdr[2048], h_os[1024], h_pkg[512];

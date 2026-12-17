@@ -506,6 +506,52 @@ void rapl_percore_delta(const double a[RAPL_MAX_ZONES], const double b[RAPL_MAX_
 
 void rapl_percore_last(double *out) { rapl_percore_delta(snap_before, snap_after, out); }
 
+static const rapl_zone *pkg_zone(int k, int *idx) {
+  for (int i = 0, n = 0; i < nzones; i++)
+    if (zones[i].domain == D_PKG && n++ == k) { if (idx) *idx = i; return &zones[i]; }
+  return NULL;
+}
+
+int rapl_pkg_count(void) {
+  int n = 0;
+  while (pkg_zone(n, NULL)) n++;
+  return n;
+}
+
+int rapl_pkg_id(int k) {
+  const rapl_zone *z = pkg_zone(k, NULL);
+  if (!z) return -1;
+  char p[300], buf[64];
+  if (z->is_msr) {
+    snprintf(p, sizeof(p), "/sys/devices/system/cpu/cpu%d/topology/physical_package_id", z->cpu);
+    return read_text(p, buf, sizeof(buf)) == 0 ? atoi(buf) : k;
+  }
+  snprintf(p, sizeof(p), "%s", z->path);                  /* .../energy_uj -> .../name */
+  char *slash = strrchr(p, '/');
+  if (slash) snprintf(slash, sizeof(p) - (size_t)(slash - p), "/name");
+  return read_text(p, buf, sizeof(buf)) == 0 && !strncmp(buf, "package-", 8) ? atoi(buf + 8) : k;
+}
+
+void rapl_pkg_read(double *joules) {
+  const rapl_zone *z;
+  for (int k = 0; (z = pkg_zone(k, NULL)) != NULL; k++)
+    if (read_zone(z, &joules[k]) != 0) joules[k] = NAN;
+}
+
+double rapl_pkg_delta(int k, double before, double after) {
+  const rapl_zone *z = pkg_zone(k, NULL);
+  double d = after - before;
+  if (z && d < 0 && z->range_j > 0) d += z->range_j;
+  return d;
+}
+
+void rapl_pkg_split(const double a[RAPL_MAX_ZONES], const double b[RAPL_MAX_ZONES], double *out) {
+  int i;
+  for (int k = 0; pkg_zone(k, &i); k++) out[k] = rapl_pkg_delta(k, a[i], b[i]);
+}
+
+void rapl_pkg_last(double *out) { rapl_pkg_split(snap_before, snap_after, out); }
+
 int rapl_psys_read(double *joules) {
   if (!has_psys) return -1;
   return read_zone(&psys_zone, joules);

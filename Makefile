@@ -125,6 +125,9 @@ IDLE_BASELINE_S ?= 0
 # The same window just after each query's last batch (the cool-down tail;
 # position=after in query_idle_<db>.csv). 0 = off.
 IDLE_AFTER_S ?= 0
+# Unrecorded wait before either idle window, so a short one does not start on
+# the last query's power tail. 0 = none.
+IDLE_SETTLE_S ?= 0
 # warm-stepup only: order of the batch sizes within each entry, fixed (as
 # written), random or balanced (counterbalanced, Williams design); SIZE_SEED
 # makes it reproducible. See run/run_warm_stepup.sh.
@@ -154,8 +157,8 @@ PSQL_VER ?= auto
 SMT_POLICIES ?=
 CLOCK_KHZ ?= none
 REPS_SMT ?= 3
-# cstate-check: the policies to compare, window length, trace rate.
-CSTATE_POLICIES ?= all max=C6 max=C1E poll
+# cstate-check: the policies to compare (empty = chosen for this CPU), window length, trace rate.
+CSTATE_POLICIES ?=
 CSTATE_SECS ?= 20
 
 # --- db-scale sweep (test-db-scale): TPC-H scale factors to step through -----
@@ -204,8 +207,12 @@ SIGLESS_ADDR    ?=
 SIGLESS_CHANNEL ?= CH1
 
 # Pre-authenticate sudo so runs never stop at a password prompt.
+# Taken literally ($(value)) and handed over in the environment, so a password
+# with $, quotes or # in it works and is not shown on a command line.
 SUDO_PASSWORD ?= a
-SUDO_PRIME    = printf '%s\n' '$(SUDO_PASSWORD)' | sudo -S -v >/dev/null 2>&1
+override SUDO_PASSWORD := $(value SUDO_PASSWORD)
+export SUDO_PASSWORD
+SUDO_PRIME    = printf '%s\n' "$$SUDO_PASSWORD" | sudo -S -v >/dev/null 2>&1
 
 # ---------------------------------------------------------- env bundles -----
 # Everything a runner or driver needs, in one place. Scripts locate the repo
@@ -220,7 +227,7 @@ THERMAL_ENV = THERMAL_EQUALISE="$(THERMAL_EQUALISE)" T_LO="$(T_LO)" T_HI="$(T_HI
               PREHEAT_S="$(PREHEAT_S)" FIX_CLOCK="$(FIX_CLOCK)" \
               CLOCK_MAX_KHZ="$(CLOCK_MAX_KHZ)" \
               BATCH_CAP_SLOW="$(BATCH_CAP_SLOW)" SLOW_COPY_SEC="$(SLOW_COPY_SEC)" \
-              IDLE_BASELINE_S="$(IDLE_BASELINE_S)" IDLE_AFTER_S="$(IDLE_AFTER_S)" \
+              IDLE_BASELINE_S="$(IDLE_BASELINE_S)" IDLE_AFTER_S="$(IDLE_AFTER_S)" IDLE_SETTLE_S="$(IDLE_SETTLE_S)" \
               WARMUP_FAIL_SKIP="$(WARMUP_FAIL_SKIP)" \
               CSTATE_LOG="$(CSTATE_LOG)" RAPL_SAMPLE_MS="$(RAPL_SAMPLE_MS)"
 
@@ -242,11 +249,11 @@ SWEEP_ENV = $(WARM_ENV) PGVERS="$(PGVERS)" DBS="$(DBS)" \
 # wraps the command in clock_control.sh, which pins the clock and restores it
 # afterwards (the warm-stepup driver does this itself, so it is not wrapped).
 CLOCK_WRAP = $(if $(filter 1,$(FIX_CLOCK)),bash $(RUN)/clock_control.sh with,)
-SUDO_RUN = $(SUDO_PRIME) || { echo "sudo authentication failed (override with: make $@ SUDO_PASSWORD=...)"; exit 1; }; sudo -n modprobe msr 2>/dev/null || true; sudo -n env $(1) $(2)
+SUDO_RUN = $(SUDO_PRIME) || { echo "sudo authentication failed (not the default password? export SUDO_PASSWORD first)"; exit 1; }; sudo -n modprobe msr 2>/dev/null || true; sudo -n env $(1) $(2)
 
 # ---------------------------------------------------------------- build -----
 RUNNERS = $(BIN)/query_runner $(BIN)/cold_runner $(BIN)/plan_builder $(BIN)/output_runner $(BIN)/write_runner \
-          $(BIN)/rapl_check $(BIN)/cstate_probe
+          $(BIN)/rapl_check $(BIN)/cstate_probe $(BIN)/power_trace
 
 .DEFAULT_GOAL := all
 .PHONY: all clean help pg-info check-pg run cold warm-stepup matrix matrix-plan \
@@ -277,6 +284,11 @@ $(BIN)/rapl_check: $(RUN)/rapl_check.c $(RUN)/rapl.c $(RUN)/rapl.h | $(BIN)
 # cstate_probe: one idle window, C-state residency + RAPL (test/cstate_check.sh).
 $(BIN)/cstate_probe: $(RUN)/cstate_probe.c $(RUN)/cstate.c $(RUN)/cstate.h $(RUN)/rapl.c $(RUN)/rapl.h | $(BIN)
 	$(CC) $(CFLAGS) -o $@ $(RUN)/cstate_probe.c $(RUN)/cstate.c $(RUN)/rapl.c $(LDFLAGS)
+
+# power_trace: watts per socket every few ms, optionally around load bursts
+# (test/cstate_spikes.sh, test/idle_window.sh).
+$(BIN)/power_trace: $(RUN)/power_trace.c $(RUN)/rapl.c $(RUN)/rapl.h | $(BIN)
+	$(CC) $(CFLAGS) -o $@ $(RUN)/power_trace.c $(RUN)/rapl.c $(LDFLAGS)
 
 # plan_builder / output_runner need no RAPL.
 $(BIN)/plan_builder: $(RUN)/plan_builder.c | $(BIN)

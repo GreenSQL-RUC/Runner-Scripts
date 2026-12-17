@@ -21,6 +21,7 @@ printf '%-20s%s\n' \
     "host:"            "$(hostname -f 2>/dev/null || hostname)" \
     "cpu_model:"       "$(cpuinfo 'model name')" \
     "cpu_packages:"    "$packages" \
+    "numa_nodes:"      "$(for n in /sys/devices/system/node/node[0-9]*; do [ -r "$n/cpulist" ] && printf '%s=%s ' "${n##*/}" "$(cat "$n/cpulist")"; done)" \
     "cpu_count:"       "$(nproc --all)" \
     "microcode:"       "$(cpuinfo microcode)" \
     "bios:"            "$(first /sys/class/dmi/id/bios_vendor) $(first /sys/class/dmi/id/bios_version) ($(first /sys/class/dmi/id/bios_date))" \

@@ -108,6 +108,20 @@ int rapl_percore_cpu(int i);
 void rapl_percore_delta(const double a[RAPL_MAX_ZONES], const double b[RAPL_MAX_ZONES], double *out);
 void rapl_percore_last(double *out);
 
+/* Per-package (socket) energy, the split of the summed package domain.
+ * rapl_pkg_count is how many package counters there are and rapl_pkg_id the
+ * socket number of counter i. rapl_pkg_read reads ONLY those counters (one MSR
+ * per socket), unlike rapl_snapshot, which on AMD also interrupts every core
+ * and so would wake an idle machine on each sample. rapl_pkg_delta is the
+ * wrap-corrected difference of two readings of counter i; rapl_pkg_split and
+ * rapl_pkg_last mirror rapl_percore_delta / _last. */
+int rapl_pkg_count(void);
+int rapl_pkg_id(int i);
+void rapl_pkg_read(double *joules);
+double rapl_pkg_delta(int i, double before, double after);
+void rapl_pkg_split(const double a[RAPL_MAX_ZONES], const double b[RAPL_MAX_ZONES], double *out);
+void rapl_pkg_last(double *out);
+
 /* One MSR on one CPU without exiting on error (0 = ok, -1 = unreadable: not
  * root, no msr module, or a register this model lacks). */
 int rapl_msr_read(int cpu, unsigned reg, uint64_t *v);

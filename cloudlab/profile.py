@@ -319,6 +319,9 @@ list=$(mktemp); trap 'rm -f "$list"' EXIT
 cd "$R" || exit 1
 mkdir -p "$sub"
 nice -n 19 ionice -c3 rsync -a --from0 --files-from="$list" "$GREENSQL_DATA/GreenSQL/" "$sub/" || exit 1
+# GitHub refuses files over 100 MB, and a long run's CSVs pass that while it is
+# still going (it only gzips them at its end): push big ones as <file>.gz.
+find "$sub" -type f -size +40M ! -name '*.gz' -exec nice -n 19 ionice -c3 gzip -nf {} +
 for f in greensql_setup.log node_info.txt; do
     [ -r "$GREENSQL_DATA/$f" ] && cp "$GREENSQL_DATA/$f" "$sub/"
 done

@@ -60,10 +60,17 @@
 #                  version's own default, on up to PG18 and off from PG19);
 #                  on/off adds "jit_<on|off>_" to the RUNID and the CHECK
 #                  demands the server still shows it after the run
+#      WORKERS     0-N: max_parallel_workers_per_gather for the session (default:
+#                  unset = the testing value, 4); adds "w<N>_" to the RUNID and
+#                  the CHECK demands the server shows it (and no workers at 0)
+#      ORDER_FILE, BATCH_SIZES, STATEMENT_TIMEOUT
+#                  another query order, batch sizes or timeout (defaults
+#                  compare/set/order.txt, "1 16", 15): not like-for-like with the
+#                  standard sessions, so name the session so (run_breakdown.sh does)
 #      RAPL_BACKEND
 #                  auto (default: the MSRs, else powercap), msr or powercap;
 #                  the run's RAPL description says which was used
-#      SIZE_ORDER, SIZE_SEED, IDLE_AFTER_S
+#      SIZE_ORDER, SIZE_SEED, IDLE_AFTER_S, IDLE_SETTLE_S
 #                  passed to make warm-stepup (defaults fixed, none, 0: the
 #                  protocol as before); a session that changes them is no
 #                  longer like-for-like with the earlier ones, so name it so
@@ -94,7 +101,9 @@ set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
 SESSION="${1:-s1}"
-ORDER=compare/set/order.txt
+ORDER="${ORDER_FILE:-compare/set/order.txt}"
+ORDER_SRC="$ORDER"
+BATCH_SIZES="${BATCH_SIZES:-1 16}"; STATEMENT_TIMEOUT="${STATEMENT_TIMEOUT:-15}"; WORKERS="${WORKERS:-}"
 PGVER="${PGVER:-18}"
 PG_MINOR="${PG_MINOR:-$(sed -n "s/^ *\[$PGVER\]=\([0-9.]*\)$/\1/p" build/bootstrap_ubuntu.sh)}"
 CLOCK_KHZ="${CLOCK_KHZ:-2500000}"
@@ -130,7 +139,7 @@ mapfile -t ENTRY < <(grep -vE '^\s*(#|$)' "$ORDER")
 for q in $(printf '%s\n' "${ENTRY[@]}" | sort -u); do
     [ -f "$q" ] || die "query file missing: $q (make fetch-sqlstorm SQLSTORM_DATASET=stackoverflow)"
 done
-as_root true || die "sudo failed (set SUDO_PASSWORD)"
+as_root true || die "sudo failed: not the default password? export SUDO_PASSWORD first"
 PORT=$(pg_lsclusters -h | awk -v v="$PGVER" '$1==v && $2=="main"{print $3}')
 [ -n "$PORT" ] || die "no PG$PGVER main cluster"
 psqlv(){ as_root -u postgres psql -p "$PORT" -d "$1" -Atc "$2"; }
@@ -151,6 +160,8 @@ SMT="${SMT:-keep}"
 case "$SMT" in keep) ;; on|off) csttag="${csttag}smt_${SMT}_" ;; *) die "SMT=$SMT: keep, on or off" ;; esac
 JIT="${JIT:-}"
 case "$JIT" in "") ;; on|off) csttag="${csttag}jit_${JIT}_" ;; *) die "JIT=$JIT: on, off or unset" ;; esac
+[[ -z "$WORKERS" || "$WORKERS" =~ ^[0-9]+$ ]] || die "WORKERS=$WORKERS: a whole number or unset"
+[ -z "$WORKERS" ] || csttag="${csttag}w${WORKERS}_"
 RUNID="compare_$(hostname -s)_${pgtag}${csttag}${SESSION}_$stamp"
 if [ -n "$ENTRIES" ]; then
     RUNID="smoke_$RUNID"
@@ -162,13 +173,15 @@ fi
 RUN_DIR="logs/compare/warm_stepup/$RUNID"
 clock_note="clock $([ "$FIX" = 1 ] && echo "$((CLOCK_KHZ / 1000)) MHz" || echo "firmware-controlled (not pinned)")"
 echo "==> compare session $SESSION on $(hostname -s), PostgreSQL $ver, $clock_note, gate $T_LO-$T_HI C: $RUNID"
+echo "    workers per gather: ${WORKERS:-testing value}   batches: $BATCH_SIZES   timeout: ${STATEMENT_TIMEOUT}s"
 echo "    jit: ${JIT:-default}   c-states: $CSTATE   smt: $SMT   idle before/after: ${IDLE_BASELINE_S:-5}s / ${IDLE_AFTER_S:-0}s   rapl trace: ${RAPL_SAMPLE_MS:-0} ms"
-echo "    $(grep -vcE '^\s*(#|$)' "$ORDER") entries from $ORDER; $(sed -n 's/^# estimate: //p' compare/set/order.txt)"
+echo "    $(grep -vcE '^\s*(#|$)' "$ORDER") entries from $ORDER; $(sed -n 's/^# estimate: //p' "$ORDER_SRC")"
 echo "    process group $(ps -o pgid= $$ | tr -d ' ')"
 
 # --- 2. testing parameters -----------------------------------------------------
 echo "==> testing parameters"
-make --no-print-directory set-parameters PGVER="$PGVER" SUDO_PASSWORD="$PW" JIT="$JIT" | grep -E "^(==>|  !!)|=" | sed 's/^/    /'
+SUDO_PASSWORD="$PW" make --no-print-directory set-parameters PGVER="$PGVER" JIT="$JIT" \
+    ${WORKERS:+MAX_PARALLEL_WORKERS_PER_GATHER="$WORKERS"} | grep -E "^(==>|  !!)|=" | sed 's/^/    /'
 
 # --- 3. pause automatic upgrades ----------------------------------------------
 stopped=""
@@ -193,19 +206,20 @@ done
 apt_busy && die "apt/dpkg still running after 10 min"
 
 # --- 4. the run ---------------------------------------------------------------
-make --no-print-directory warm-stepup SUDO_PASSWORD="$PW" \
+SUDO_PASSWORD="$PW" make --no-print-directory warm-stepup \
     PGVER="$PGVER" DB_NAME="$DB" DIR=queries/stackoverflow/SQLStorm ORDER_FILE="$ORDER" \
-    "BATCH_SIZES=1 16" WARMUP=2 RUNS=1 STATEMENT_TIMEOUT=15 WARMUP_FAIL_SKIP=1 \
+    "BATCH_SIZES=$BATCH_SIZES" WARMUP=2 RUNS=1 STATEMENT_TIMEOUT="$STATEMENT_TIMEOUT" WORKERS="$WORKERS" WARMUP_FAIL_SKIP=1 \
     THERMAL_EQUALISE=1 T_LO="$T_LO" T_HI="$T_HI" FIX_CLOCK="$FIX" CLOCK_MAX_KHZ="$CLOCK_ARG" \
     IDLE_BASELINE_S="${IDLE_BASELINE_S:-5}" LOGS_DIR=logs/compare RUNID="$RUNID" RAPL_OPTIONAL="${RAPL_OPTIONAL:-}" \
     RAPL_BACKEND="${RAPL_BACKEND:-}" SIZE_ORDER="${SIZE_ORDER:-fixed}" SIZE_SEED="${SIZE_SEED:-}" \
-    IDLE_AFTER_S="${IDLE_AFTER_S:-0}" CSTATE="$CSTATE" RAPL_SAMPLE_MS="${RAPL_SAMPLE_MS:-0}" SMT="$SMT"
+    IDLE_AFTER_S="${IDLE_AFTER_S:-0}" IDLE_SETTLE_S="${IDLE_SETTLE_S:-0}" CSTATE="$CSTATE" RAPL_SAMPLE_MS="${RAPL_SAMPLE_MS:-0}" SMT="$SMT"
 rc=$?
 resume_upgrades
 
 # --- 5. check the run against the protocol -------------------------------------
 echo "==> checking $RUN_DIR"
 JIT_NOW="$(psqlv postgres "SHOW jit")" JIT_WANT="$JIT" \
+W_NOW="$(psqlv postgres "SHOW max_parallel_workers_per_gather")" W_WANT="$WORKERS" \
 python3 - "$RUN_DIR" "$DB" "$CLOCK_KHZ" "$PG_MINOR" "$T_LO" "$T_HI" "$CSTATE" "$(bash run/cstate_control.sh resolve "$CSTATE")" <<'EOF'
 import csv, gzip, os, sys
 d, db, khz, pg, t_lo, t_hi, cst, cst_off = sys.argv[1:]
@@ -257,6 +271,14 @@ jit_now, jit_want = os.environ.get("JIT_NOW", ""), os.environ.get("JIT_WANT", ""
 print(f"    jit              {jit_now or '?'} after the run{'' if jit_want else ' (version default)'}")
 if jit_want and jit_now != jit_want:
     bad.append(f"jit is {jit_now or '?'}, not {jit_want}")
+w_now, w_want = os.environ.get("W_NOW", ""), os.environ.get("W_WANT", "")
+if w_want:
+    launched = [int(r["workers_launched"] or 0) for r in csv.DictReader(opencsv(os.path.join(d, f"query_samples_{db}.csv")))]
+    print(f"    workers          limit {w_now or '?'}; most launched by one query {max(launched, default=0)}")
+    if w_now != w_want:
+        bad.append(f"max_parallel_workers_per_gather is {w_now or '?'}, not {w_want}")
+    if w_want == "0" and any(launched):
+        bad.append("workers were launched with the limit at 0")
 if not gate:
     bad.append("no entries ran")
 print("CHECK " + ("OK" if not bad else "FAILED: " + "; ".join(bad)))

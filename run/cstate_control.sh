@@ -25,6 +25,8 @@
 #   bash cstate_control.sh apply   [policy] [statefile]
 #   bash cstate_control.sh restore [statefile]
 #   bash cstate_control.sh resolve [policy]         # the states the policy disables (no change)
+#   bash cstate_control.sh policies                 # one policy per idle state, deepest first:
+#                                                   # all max=<..> ... poll (for the tests)
 #   bash cstate_control.sh with <policy> <command...>   # apply, run, restore (also on Ctrl-C)
 #
 # apply/restore need root. On a machine without cpuidle (some VMs) apply
@@ -69,6 +71,16 @@ resolve() {
     local out=()
     for i in "${!names[@]}"; do [ "$i" -gt "$keep" ] && out+=("${names[$i]}"); done
     echo "${out[*]}"
+}
+
+policies() {
+    local names=() d i out="all"
+    [ -d "$CPU0" ] || { echo none; return 0; }
+    for d in $(state_dirs); do names+=("$(cat "$d/name")"); done
+    for ((i = ${#names[@]} - 2; i >= 0; i--)); do
+        if [ "${names[$i]}" = POLL ]; then out="$out poll"; else out="$out max=${names[$i]}"; fi
+    done
+    echo "$out"
 }
 
 status() {
@@ -123,6 +135,7 @@ restore() {
 case "$MODE" in
     list)    list ;;
     status)  status ;;
+    policies) policies ;;
     resolve) resolve "${2:-${CSTATE:-none}}" ;;
     apply)   apply "${2:-${CSTATE:-none}}" "${3:-/tmp/greensql_cstate_state}" ;;
     restore) restore "${2:-/tmp/greensql_cstate_state}" ;;
@@ -133,5 +146,5 @@ case "$MODE" in
         apply "$pol" "$st" || exit 1
         "$@"
         ;;
-    *) echo "usage: $0 list|status|resolve|apply|restore|with" >&2; exit 2 ;;
+    *) echo "usage: $0 list|status|policies|resolve|apply|restore|with" >&2; exit 2 ;;
 esac

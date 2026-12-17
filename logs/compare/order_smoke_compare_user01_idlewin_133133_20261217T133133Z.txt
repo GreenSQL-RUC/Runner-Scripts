@@ -1,0 +1,13 @@
+# first 12 entries of compare/set/order.txt (smoke test)
+queries/stackoverflow/SQLStorm/5502.sql
+queries/stackoverflow/SQLStorm/7612.sql
+queries/stackoverflow/SQLStorm/16399.sql
+queries/stackoverflow/SQLStorm/20804.sql
+queries/stackoverflow/SQLStorm/21497.sql
+compare/probes/probe_cpu.sql
+queries/stackoverflow/SQLStorm/8072.sql
+queries/stackoverflow/SQLStorm/21884.sql
+queries/stackoverflow/SQLStorm/4452.sql
+queries/stackoverflow/SQLStorm/16308.sql
+queries/stackoverflow/SQLStorm/25357.sql
+queries/stackoverflow/SQLStorm/16363.sql

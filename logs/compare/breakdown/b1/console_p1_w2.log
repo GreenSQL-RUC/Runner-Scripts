@@ -1,0 +1,819 @@
+==> compare session b1_p1 on user01, PostgreSQL 18.6, clock 2500 MHz, gate 40-60 C: compare_user01_jit_off_w2_b1_p1_20261216T174927Z
+    workers per gather: 2   batches: 1 4   timeout: 180s
+    jit: off   c-states: none   smt: keep   idle before/after: 5s / 0s   rapl trace: 0 ms
+    348 entries from compare/set_extended/order_p1.txt; ~2.1 h at 4 workers with batches 1 and 4 on a Latitude 7490 at 2.5 GHz
+    process group 817789
+==> testing parameters
+    ==> PG18 (port 5434): applying testing parameters
+       PG18 now: shared_buffers=4GB
+       PG18 now: work_mem=64MB
+       PG18 now: effective_cache_size=12GB
+       PG18 now: effective_io_concurrency=64
+       PG18 now: max_worker_processes=8
+       PG18 now: max_parallel_workers=8
+       PG18 now: max_parallel_workers_per_gather=2
+       PG18 now: min_parallel_table_scan_size=8MB
+       PG18 now: min_parallel_index_scan_size=512kB
+       PG18 now: io_max_combine_limit=1MB
+       PG18 now: io_combine_limit=1MB
+       PG18 now: jit=off
+    reset with: EXTRA_PARAMS="effective_io_concurrency io_combine_limit io_max_combine_limit" sudo bash reset_all_parameters.sh 18
+==> paused apt-daily.timer
+==> paused apt-daily-upgrade.timer
+==> replaying saved order: compare/set_extended/order_p1.txt
+==> run_id=compare_user01_jit_off_w2_b1_p1_20261216T174927Z  order (348 entries) -> logs/compare/warm_stepup/compare_user01_jit_off_w2_b1_p1_20261216T174927Z/run_order_compare_user01_jit_off_w2_b1_p1_20261216T174927Z.txt
+warm step-up: PG18  DB=stackoverflow_1gb  DIR=queries/stackoverflow/SQLStorm  BATCH_SIZES='1 4'  WARMUP=2  RUNS=1  REPEATS=1
+  thermal: gate T_LO=40 T_HI=60 PREHEAT_MAX_S=60 COOLDOWN_MAX_S=120   fix_clock: 1 (ceiling 2500000)   batch cap: none
+  size order: fixed   idle before/after: 5s / 0s
+  psql client: /usr/lib/postgresql/18/bin/psql (psql (PostgreSQL) 18.6 (Ubuntu 18.6-1.pgdg24.04+2))
+  c-states: none   smt: keep   rapl trace: off
+  logs -> logs/compare/warm_stepup/compare_user01_jit_off_w2_b1_p1_20261216T174927Z/  (348 entries)
+clock_control: no_turbo=0 (ceiling 2500000 kHz is a turbo bin)
+clock_control: governor=performance (was powersave)
+clock_control: max_freq=2500000 kHz on 8 CPUs
+[1/348] queries/stackoverflow/SQLStorm/14590.sql  (run_id 5F2D8B644F1BF82D)
+  ok
+[2/348] queries/stackoverflow/SQLStorm/17093.sql  (run_id D508276EFD168F40)
+  ok
+[3/348] queries/stackoverflow/SQLStorm/1409.sql  (run_id 618A11803A38E963)
+  ok
+[4/348] queries/stackoverflow/SQLStorm/7497.sql  (run_id 869E5E9D88BFD2C6)
+  ok
+[5/348] queries/stackoverflow/SQLStorm/25562.sql  (run_id B3F7B086AE4F2C58)
+  ok
+[6/348] queries/stackoverflow/SQLStorm/20887.sql  (run_id 1D1CEE8B37584560)
+  ok
+[7/348] queries/stackoverflow/SQLStorm/6949.sql  (run_id 205D1E2F3BCDE8E7)
+  ok
+[8/348] queries/stackoverflow/SQLStorm/15710.sql  (run_id 2C4E0F2AB2E08E30)
+  ok
+[9/348] queries/stackoverflow/SQLStorm/17349.sql  (run_id C750E9163740C7D8)
+  ok
+[10/348] compare/rowtest/agg_100.sql  (run_id 92CEE9ED2BDD26E5)
+  ok
+[11/348] compare/rowtest/agg_100.sql  (run_id 8FB838493C8941FA)
+  ok
+[12/348] queries/stackoverflow/SQLStorm/34096.sql  (run_id 789CCFB804A3AC57)
+  ok
+[13/348] queries/stackoverflow/SQLStorm/21015.sql  (run_id 534F3D13E43B84CF)
+  ok
+[14/348] queries/stackoverflow/SQLStorm/1050.sql  (run_id 327FC559C52FE28E)
+  ok
+[15/348] queries/stackoverflow/SQLStorm/10060.sql  (run_id ABA4567F80CFC5F2)
+  ok
+[16/348] queries/stackoverflow/SQLStorm/5150.sql  (run_id FDD894F90460653B)
+  ok
+[17/348] queries/stackoverflow/SQLStorm/25800.sql  (run_id 1ACF25149C91D84B)
+  ok
+[18/348] compare/rowtest/join_100.sql  (run_id 3AAA111BDE9F948A)
+  ok
+[19/348] queries/stackoverflow/SQLStorm/21894.sql  (run_id 01BDC240BD19AF97)
+  ok
+[20/348] queries/stackoverflow/SQLStorm/13730.sql  (run_id 7D75C4C93673F509)
+  ok
+[21/348] queries/stackoverflow/SQLStorm/14203.sql  (run_id FD7FDAB535F1FFDF)
+  ok
+[22/348] queries/stackoverflow/SQLStorm/28379.sql  (run_id 4C60394CF792B308)
+  ok
+[23/348] queries/stackoverflow/SQLStorm/14545.sql  (run_id 00E46841BD58CECB)
+  ok
+[24/348] queries/stackoverflow/SQLStorm/8757.sql  (run_id 076A190CF1586C15)
+  ok
+[25/348] queries/stackoverflow/SQLStorm/2665.sql  (run_id 55736F48C607E5B3)
+  ok
+[26/348] queries/stackoverflow/SQLStorm/15059.sql  (run_id 006ED500EB0ADC74)
+  ok
+[27/348] queries/stackoverflow/SQLStorm/5680.sql  (run_id FC3ABB16992C1CE6)
+  ok
+[28/348] queries/stackoverflow/SQLStorm/14147.sql  (run_id 28409A88F78B008E)
+  ok
+[29/348] queries/stackoverflow/SQLStorm/29540.sql  (run_id EB525544702D9939)
+  ok
+[30/348] queries/stackoverflow/SQLStorm/7583.sql  (run_id 2B99704357DAE1D2)
+  ok
+[31/348] compare/rowtest/agg_025.sql  (run_id 981B7B30F43C66CC)
+  ok
+[32/348] queries/stackoverflow/SQLStorm/15773.sql  (run_id E31716816E6757F4)
+  ok
+[33/348] queries/stackoverflow/SQLStorm/15714.sql  (run_id 81B27D12563F0FC2)
+  ok
+[34/348] queries/stackoverflow/SQLStorm/11009.sql  (run_id 1E86D60645B44B9B)
+  ok
+[35/348] queries/stackoverflow/SQLStorm/5311.sql  (run_id 23765B4FE82ACDC1)
+  ok
+[36/348] queries/stackoverflow/SQLStorm/18227.sql  (run_id 68F6E9124DEC86DA)
+  ok
+[37/348] queries/stackoverflow/SQLStorm/2997.sql  (run_id E2EA4437F017254D)
+  ok
+[38/348] queries/stackoverflow/SQLStorm/16556.sql  (run_id B6FF8C0558AACB99)
+  ok
+[39/348] queries/stackoverflow/SQLStorm/22199.sql  (run_id 5E96282DC55A7AD4)
+  ok
+[40/348] queries/stackoverflow/SQLStorm/1307.sql  (run_id D0B067FB33BDD7F7)
+  ok
+[41/348] queries/stackoverflow/SQLStorm/17516.sql  (run_id A13CEF4D2F42C9F4)
+  ok
+[42/348] queries/stackoverflow/SQLStorm/30299.sql  (run_id B1B320543F6DE821)
+  ok
+[43/348] queries/stackoverflow/SQLStorm/19377.sql  (run_id B4E362C3B84D6883)
+  ok
+[44/348] queries/stackoverflow/SQLStorm/14329.sql  (run_id EEA6EE83F2C55C3B)
+  ok
+[45/348] queries/stackoverflow/SQLStorm/6891.sql  (run_id DBBCAF52BC619F55)
+  ok
+[46/348] queries/stackoverflow/SQLStorm/2551.sql  (run_id 7F6F40CBE017DE2F)
+  ok
+[47/348] queries/stackoverflow/SQLStorm/28666.sql  (run_id DA942B908ED07D31)
+  ok
+[48/348] queries/stackoverflow/SQLStorm/16840.sql  (run_id 5FCF00FBCF01B115)
+  ok
+[49/348] queries/stackoverflow/SQLStorm/7567.sql  (run_id 7213D393437B4FDD)
+  ok
+[50/348] queries/stackoverflow/SQLStorm/2207.sql  (run_id 00BEC6A2FA5320F5)
+  ok
+[51/348] queries/stackoverflow/SQLStorm/18792.sql  (run_id E306800C9B1477C3)
+  ok
+[52/348] queries/stackoverflow/SQLStorm/13806.sql  (run_id DFACA58B9C6D0608)
+  ok
+[53/348] queries/stackoverflow/SQLStorm/12358.sql  (run_id 7195B08C781D0A8A)
+  ok
+[54/348] queries/stackoverflow/SQLStorm/7339.sql  (run_id 8DB5B4045EE903C9)
+  ok
+[55/348] queries/stackoverflow/SQLStorm/14880.sql  (run_id C8D58DCDD1FE9006)
+  ok
+[56/348] queries/stackoverflow/SQLStorm/19731.sql  (run_id 8A4A86B12D4B6353)
+  ok
+[57/348] queries/stackoverflow/SQLStorm/10116.sql  (run_id 01F0759568A7F1B8)
+  ok
+[58/348] queries/stackoverflow/SQLStorm/15276.sql  (run_id DF1018C3AFDD66BA)
+  ok
+[59/348] queries/stackoverflow/SQLStorm/10028.sql  (run_id ECA94CB0EDFD5EF2)
+  ok
+[60/348] compare/rowtest/sort_100.sql  (run_id 19B5CC83BC101AAB)
+  ok
+[61/348] queries/stackoverflow/SQLStorm/11158.sql  (run_id 5123D8FAB35B0D33)
+  ok
+[62/348] compare/rowtest/scan_025.sql  (run_id 205DA176FEB79250)
+  ok
+[63/348] queries/stackoverflow/SQLStorm/3696.sql  (run_id 652A946951F39868)
+  ok
+[64/348] queries/stackoverflow/SQLStorm/908.sql  (run_id 819CC41A6658721C)
+  ok
+[65/348] queries/stackoverflow/SQLStorm/19198.sql  (run_id 32F353096F885DB9)
+  ok
+[66/348] compare/rowtest/sort_050.sql  (run_id 9A57FE7C619CA398)
+  ok
+[67/348] queries/stackoverflow/SQLStorm/962.sql  (run_id 43E19BFA46516A68)
+  ok
+[68/348] queries/stackoverflow/SQLStorm/19085.sql  (run_id 3098E02816FEFE2F)
+  ok
+[69/348] queries/stackoverflow/SQLStorm/15512.sql  (run_id AE76C9DA288CF031)
+  ok
+[70/348] queries/stackoverflow/SQLStorm/12957.sql  (run_id ACBEC02CD1A0871A)
+  ok
+[71/348] queries/stackoverflow/SQLStorm/1531.sql  (run_id FC338EF0876D36AB)
+  ok
+[72/348] queries/stackoverflow/SQLStorm/12737.sql  (run_id 19825577CBE7DABF)
+  ok
+[73/348] queries/stackoverflow/SQLStorm/17298.sql  (run_id F0976A33CC9474B9)
+  ok
+[74/348] queries/stackoverflow/SQLStorm/19631.sql  (run_id 09D84EBBD3A0C530)
+  ok
+[75/348] compare/rowtest/join_050.sql  (run_id 791A00474964D2BB)
+  ok
+[76/348] queries/stackoverflow/SQLStorm/19620.sql  (run_id EF92064214C7DF3E)
+  ok
+[77/348] queries/stackoverflow/SQLStorm/12926.sql  (run_id AA9B8B5928838705)
+  ok
+[78/348] queries/stackoverflow/SQLStorm/7354.sql  (run_id 78E311505376F779)
+  ok
+[79/348] compare/rowtest/scan_100.sql  (run_id 105C5AD5AEB6D8D7)
+  ok
+[80/348] queries/stackoverflow/SQLStorm/5223.sql  (run_id E717D32AC6894A51)
+  ok
+[81/348] queries/stackoverflow/SQLStorm/5620.sql  (run_id 1FBC1C515CB3C151)
+  ok
+[82/348] queries/stackoverflow/SQLStorm/16132.sql  (run_id C0CD7B76F094F1E4)
+  ok
+[83/348] queries/stackoverflow/SQLStorm/24468.sql  (run_id 46387094595D6209)
+  ok
+[84/348] queries/stackoverflow/SQLStorm/7803.sql  (run_id 6A64AA6F02279206)
+  ok
+[85/348] compare/rowtest/sort_010.sql  (run_id 04B69BC2FECE7642)
+  ok
+[86/348] compare/rowtest/agg_050.sql  (run_id 6EFA9B53C4EAD784)
+  ok
+[87/348] compare/rowtest/join_025.sql  (run_id 7F1570D297266DED)
+  ok
+[88/348] queries/stackoverflow/SQLStorm/24824.sql  (run_id 2ADEE50C86202C93)
+  ok
+[89/348] queries/stackoverflow/SQLStorm/5157.sql  (run_id 56FA6EF168738CEC)
+  ok
+[90/348] queries/stackoverflow/SQLStorm/12134.sql  (run_id 573BE5ACD91C3597)
+  ok
+[91/348] queries/stackoverflow/SQLStorm/26862.sql  (run_id E33ABD97B65E453A)
+  ok
+[92/348] queries/stackoverflow/SQLStorm/17243.sql  (run_id 5E6126CAF35677A9)
+  ok
+[93/348] queries/stackoverflow/SQLStorm/33771.sql  (run_id 8598681486CCC280)
+  ok
+[94/348] queries/stackoverflow/SQLStorm/16604.sql  (run_id 12CFB192538C45C0)
+  ok
+[95/348] queries/stackoverflow/SQLStorm/14371.sql  (run_id CBB363B13130EDEF)
+  ok
+[96/348] queries/stackoverflow/SQLStorm/14929.sql  (run_id 8AD0FF5AFBC11605)
+  ok
+[97/348] queries/stackoverflow/SQLStorm/13648.sql  (run_id EE206306E1E5B4B6)
+  ok
+[98/348] queries/stackoverflow/SQLStorm/24181.sql  (run_id 2B3AC5D287E1EE1D)
+  ok
+[99/348] queries/stackoverflow/SQLStorm/14038.sql  (run_id A10F9EBB9F5DA87A)
+  ok
+[100/348] queries/stackoverflow/SQLStorm/6653.sql  (run_id B56E0BDD639FE711)
+  ok
+[101/348] queries/stackoverflow/SQLStorm/16027.sql  (run_id A223F83C5CA25A1C)
+  ok
+[102/348] queries/stackoverflow/SQLStorm/18346.sql  (run_id FF062086D498A86C)
+  ok
+[103/348] queries/stackoverflow/SQLStorm/12850.sql  (run_id 15BDDC88AFFBE763)
+  ok
+[104/348] queries/stackoverflow/SQLStorm/17419.sql  (run_id ED890423DDA31B87)
+  ok
+[105/348] queries/stackoverflow/SQLStorm/6804.sql  (run_id AD3C734E0A255E87)
+  ok
+[106/348] queries/stackoverflow/SQLStorm/17395.sql  (run_id 98E649CCDE210451)
+  ok
+[107/348] queries/stackoverflow/SQLStorm/21566.sql  (run_id 85376707BE74B805)
+  ok
+[108/348] queries/stackoverflow/SQLStorm/17698.sql  (run_id C016BA0DB119F685)
+  ok
+[109/348] queries/stackoverflow/SQLStorm/6706.sql  (run_id DB48DC44A572F90C)
+  ok
+[110/348] queries/stackoverflow/SQLStorm/7845.sql  (run_id E308D72C2CB6F3A3)
+  ok
+[111/348] compare/rowtest/scan_010.sql  (run_id 65D5E106357746A7)
+  ok
+[112/348] queries/stackoverflow/SQLStorm/11211.sql  (run_id 3984F942153D5253)
+  ok
+[113/348] queries/stackoverflow/SQLStorm/16806.sql  (run_id B71A26D2F3C46DC4)
+  ok
+[114/348] compare/rowtest/sort_025.sql  (run_id 3AA65EDA0CC95E8D)
+  ok
+[115/348] compare/rowtest/agg_025.sql  (run_id 1F48D4348F2751B4)
+  ok
+[116/348] queries/stackoverflow/SQLStorm/25340.sql  (run_id C94D277B2E88ED8F)
+  ok
+[117/348] queries/stackoverflow/SQLStorm/10448.sql  (run_id 2115BC8B7E143591)
+  ok
+[118/348] queries/stackoverflow/SQLStorm/15190.sql  (run_id E3F7B8FDF22D8D78)
+  ok
+[119/348] queries/stackoverflow/SQLStorm/34132.sql  (run_id 4CFAF7A746178827)
+  ok
+[120/348] queries/stackoverflow/SQLStorm/10493.sql  (run_id E2C028280FA00A98)
+  ok
+[121/348] queries/stackoverflow/SQLStorm/8449.sql  (run_id BEF953C200C23A47)
+  ok
+[122/348] queries/stackoverflow/SQLStorm/27053.sql  (run_id 1570BD42A4539AAE)
+  ok
+[123/348] queries/stackoverflow/SQLStorm/15460.sql  (run_id DAC765890CCBF976)
+  ok
+[124/348] queries/stackoverflow/SQLStorm/8376.sql  (run_id D3D5019550E9298B)
+  ok
+[125/348] queries/stackoverflow/SQLStorm/3766.sql  (run_id DBAE010B72F7B53D)
+  ok
+[126/348] compare/rowtest/agg_100.sql  (run_id 2E517EE51BDE8485)
+  ok
+[127/348] queries/stackoverflow/SQLStorm/15316.sql  (run_id 4C67B3FEB325B203)
+  ok
+[128/348] queries/stackoverflow/SQLStorm/1250.sql  (run_id 30A52C44B184815D)
+  ok
+[129/348] queries/stackoverflow/SQLStorm/10695.sql  (run_id D0A107DEA9D981D9)
+  ok
+[130/348] compare/rowtest/join_100.sql  (run_id AF1853C9B0E96685)
+  ok
+[131/348] queries/stackoverflow/SQLStorm/16922.sql  (run_id F10B64720398C62B)
+  ok
+[132/348] queries/stackoverflow/SQLStorm/16064.sql  (run_id 49347AA7BEE0B5E2)
+  ok
+[133/348] queries/stackoverflow/SQLStorm/17866.sql  (run_id E320EF1E2EC3EC4A)
+  ok
+[134/348] queries/stackoverflow/SQLStorm/14581.sql  (run_id 0A9A5EE9A39A46FB)
+  ok
+[135/348] queries/stackoverflow/SQLStorm/15014.sql  (run_id 8182F0F070863AC6)
+  ok
+[136/348] queries/stackoverflow/SQLStorm/10347.sql  (run_id 6C6DBA41E29AEA84)
+  ok
+[137/348] queries/stackoverflow/SQLStorm/3260.sql  (run_id 8DC87B9A9C4843D4)
+  ok
+[138/348] queries/stackoverflow/SQLStorm/30171.sql  (run_id 02559F96C2F2C5B7)
+  ok
+[139/348] queries/stackoverflow/SQLStorm/19234.sql  (run_id 6C8E725A70FD2221)
+  ok
+[140/348] queries/stackoverflow/SQLStorm/34823.sql  (run_id 48DA3DCBCED8318F)
+  ok
+[141/348] queries/stackoverflow/SQLStorm/16457.sql  (run_id D9500B848D944B89)
+  ok
+[142/348] queries/stackoverflow/SQLStorm/19801.sql  (run_id 3039343AE7563B90)
+  ok
+[143/348] queries/stackoverflow/SQLStorm/16429.sql  (run_id A45E1FFC91A85FB9)
+  ok
+[144/348] compare/rowtest/agg_010.sql  (run_id E7173149863A739E)
+  ok
+[145/348] queries/stackoverflow/SQLStorm/15868.sql  (run_id 837CF1F13968EC1A)
+  ok
+[146/348] queries/stackoverflow/SQLStorm/1362.sql  (run_id 00D6D3283C4042BF)
+  ok
+[147/348] queries/stackoverflow/SQLStorm/11040.sql  (run_id 17979F89056F413D)
+  ok
+[148/348] queries/stackoverflow/SQLStorm/19438.sql  (run_id 96DDA20EEAC0BE67)
+  ok
+[149/348] compare/rowtest/scan_025.sql  (run_id 64D646136A49ED07)
+  ok
+[150/348] queries/stackoverflow/SQLStorm/9318.sql  (run_id 4B7A8E1103F61B6B)
+  ok
+[151/348] queries/stackoverflow/SQLStorm/15400.sql  (run_id DABD38DF1EFD78BD)
+  ok
+[152/348] queries/stackoverflow/SQLStorm/951.sql  (run_id 2ABC2421F750589C)
+  ok
+[153/348] queries/stackoverflow/SQLStorm/17511.sql  (run_id 80BD91DD647AE13A)
+  ok
+[154/348] queries/stackoverflow/SQLStorm/15978.sql  (run_id 0A4B82ACC7C8A200)
+  ok
+[155/348] queries/stackoverflow/SQLStorm/11473.sql  (run_id 2FDAD7A929BCFF0F)
+  ok
+[156/348] queries/stackoverflow/SQLStorm/31165.sql  (run_id 79D70C5F305F203C)
+  ok
+[157/348] queries/stackoverflow/SQLStorm/13542.sql  (run_id 09919321ED293967)
+  ok
+[158/348] queries/stackoverflow/SQLStorm/3435.sql  (run_id D47E41B7EBA8F5E7)
+  ok
+[159/348] queries/stackoverflow/SQLStorm/13674.sql  (run_id 8345D8B481073FBC)
+  ok
+[160/348] compare/rowtest/join_100.sql  (run_id 83F7430DB7319AF7)
+  ok
+[161/348] compare/rowtest/sort_010.sql  (run_id 1E9E8F23BC204152)
+  ok
+[162/348] queries/stackoverflow/SQLStorm/16221.sql  (run_id BE85F18F493BB762)
+  ok
+[163/348] queries/stackoverflow/SQLStorm/16717.sql  (run_id C2E6EA6A112B098E)
+  ok
+[164/348] queries/stackoverflow/SQLStorm/9363.sql  (run_id 7BDE179923619E25)
+  ok
+[165/348] queries/stackoverflow/SQLStorm/7208.sql  (run_id 1E0B962310877D4E)
+  ok
+[166/348] queries/stackoverflow/SQLStorm/17195.sql  (run_id 26296E36D9807522)
+  ok
+[167/348] queries/stackoverflow/SQLStorm/19166.sql  (run_id FBABB90039113C8E)
+  ok
+[168/348] queries/stackoverflow/SQLStorm/6934.sql  (run_id 7FD14E10171DDA8C)
+  ok
+[169/348] queries/stackoverflow/SQLStorm/31938.sql  (run_id 88A1AE5022D1F7EC)
+  ok
+[170/348] queries/stackoverflow/SQLStorm/29197.sql  (run_id DE56CB03DDE724B9)
+  ok
+[171/348] compare/rowtest/join_010.sql  (run_id 45DAB2E036C158A1)
+  ok
+[172/348] compare/rowtest/agg_010.sql  (run_id 39416474C6BA384B)
+  ok
+[173/348] queries/stackoverflow/SQLStorm/8358.sql  (run_id B55F80E11A891C4C)
+  ok
+[174/348] queries/stackoverflow/SQLStorm/3091.sql  (run_id DDA5770F76855A36)
+  ok
+[175/348] queries/stackoverflow/SQLStorm/15892.sql  (run_id 7DA8717CF609EC84)
+  ok
+[176/348] queries/stackoverflow/SQLStorm/15308.sql  (run_id 046C905C18E974A6)
+  ok
+[177/348] queries/stackoverflow/SQLStorm/16141.sql  (run_id B47E8945E1DDFA60)
+  ok
+[178/348] queries/stackoverflow/SQLStorm/22216.sql  (run_id D3E4532BC5DDECAE)
+  ok
+[179/348] queries/stackoverflow/SQLStorm/16061.sql  (run_id AC6D83BAF615D646)
+  ok
+[180/348] queries/stackoverflow/SQLStorm/5377.sql  (run_id 2121FD0AFFB38E07)
+  ok
+[181/348] queries/stackoverflow/SQLStorm/8106.sql  (run_id C7257978B364742E)
+  ok
+[182/348] queries/stackoverflow/SQLStorm/18277.sql  (run_id 10EDF828EB530AA3)
+  ok
+[183/348] queries/stackoverflow/SQLStorm/16721.sql  (run_id 2A19E2B2D6467B43)
+  ok
+[184/348] queries/stackoverflow/SQLStorm/19881.sql  (run_id 99562B54F768961A)
+  ok
+[185/348] queries/stackoverflow/SQLStorm/28511.sql  (run_id EFF1A18DEAE7F88A)
+  ok
+[186/348] queries/stackoverflow/SQLStorm/29609.sql  (run_id CE8A9639F586E74F)
+  ok
+[187/348] queries/stackoverflow/SQLStorm/10306.sql  (run_id 5CA6EBDE5E0EF91E)
+  ok
+[188/348] queries/stackoverflow/SQLStorm/32195.sql  (run_id C52E119E1692585F)
+  ok
+[189/348] queries/stackoverflow/SQLStorm/4203.sql  (run_id C6393329E7A8A6D6)
+  ok
+[190/348] queries/stackoverflow/SQLStorm/16252.sql  (run_id BC0CD49C1B29602A)
+  ok
+[191/348] queries/stackoverflow/SQLStorm/14563.sql  (run_id 182B2DCC7DA828AB)
+  ok
+[192/348] queries/stackoverflow/SQLStorm/11955.sql  (run_id FE626A3B5763132E)
+  ok
+[193/348] queries/stackoverflow/SQLStorm/12396.sql  (run_id F18B44829EB3ED51)
+  ok
+[194/348] queries/stackoverflow/SQLStorm/1506.sql  (run_id F430F8DA30858305)
+  ok
+[195/348] compare/rowtest/join_050.sql  (run_id 7E95C119CE0E6099)
+  ok
+[196/348] compare/rowtest/sort_100.sql  (run_id 6DC0E825D1D7822C)
+  ok
+[197/348] queries/stackoverflow/SQLStorm/5015.sql  (run_id B55E64EFFDC8A6CF)
+  ok
+[198/348] queries/stackoverflow/SQLStorm/16531.sql  (run_id B24B3A3B2E3ADAB9)
+  ok
+[199/348] queries/stackoverflow/SQLStorm/7429.sql  (run_id FA96EAD33E632BE6)
+  ok
+[200/348] queries/stackoverflow/SQLStorm/8942.sql  (run_id 11E2AE87ADEA7565)
+  ok
+[201/348] compare/rowtest/scan_050.sql  (run_id F733F7121536AA31)
+  ok
+[202/348] compare/rowtest/scan_100.sql  (run_id 2BF8BE0F4A72554D)
+  ok
+[203/348] queries/stackoverflow/SQLStorm/19476.sql  (run_id 330E614D81FEEBBC)
+  ok
+[204/348] queries/stackoverflow/SQLStorm/31568.sql  (run_id 541F960EF12AF021)
+  ok
+[205/348] queries/stackoverflow/SQLStorm/30052.sql  (run_id 733C2FD280A9EFE7)
+  ok
+[206/348] queries/stackoverflow/SQLStorm/17826.sql  (run_id 0410AFE0B9C240A2)
+  ok
+[207/348] queries/stackoverflow/SQLStorm/10105.sql  (run_id E76F4F0F5F53D988)
+  ok
+[208/348] queries/stackoverflow/SQLStorm/19068.sql  (run_id 5AF97D79009B2CDE)
+  ok
+[209/348] queries/stackoverflow/SQLStorm/10438.sql  (run_id 1E4465DED6B5B9A7)
+  ok
+[210/348] compare/rowtest/join_050.sql  (run_id 089EEBA9EF57B96F)
+  ok
+[211/348] queries/stackoverflow/SQLStorm/9502.sql  (run_id 2048BDA30C8B7242)
+  ok
+[212/348] queries/stackoverflow/SQLStorm/10687.sql  (run_id 3BC11838BAB01280)
+  ok
+[213/348] compare/rowtest/scan_025.sql  (run_id FEE886662E5ACCAA)
+  ok
+[214/348] queries/stackoverflow/SQLStorm/51.sql  (run_id 99D36093E91BC5C3)
+  ok
+[215/348] queries/stackoverflow/SQLStorm/17163.sql  (run_id EF46BD67D98CE43E)
+  ok
+[216/348] queries/stackoverflow/SQLStorm/31894.sql  (run_id 79B71A54B51A4B04)
+  ok
+[217/348] queries/stackoverflow/SQLStorm/8936.sql  (run_id 028068CA40EA43A0)
+  ok
+[218/348] queries/stackoverflow/SQLStorm/3822.sql  (run_id 023BF2005CC0961D)
+  ok
+[219/348] queries/stackoverflow/SQLStorm/12492.sql  (run_id 5F8569B61FD2C809)
+  ok
+[220/348] queries/stackoverflow/SQLStorm/1263.sql  (run_id 33D88799E64D7BDC)
+  ok
+[221/348] compare/rowtest/sort_025.sql  (run_id FB17360B535D9667)
+  ok
+[222/348] queries/stackoverflow/SQLStorm/23429.sql  (run_id 7E3699239E85E406)
+  ok
+[223/348] queries/stackoverflow/SQLStorm/6691.sql  (run_id 92E8A488FBC7558F)
+  ok
+[224/348] queries/stackoverflow/SQLStorm/3226.sql  (run_id 7E05438B28BD47FB)
+  ok
+[225/348] compare/rowtest/sort_050.sql  (run_id C6A60DA910DB3A9E)
+  ok
+[226/348] queries/stackoverflow/SQLStorm/18853.sql  (run_id DB14339BD77707AA)
+  ok
+[227/348] compare/rowtest/agg_025.sql  (run_id 69B7B1F633CEF568)
+  ok
+[228/348] queries/stackoverflow/SQLStorm/10798.sql  (run_id 0F51571ABFEA604B)
+  ok
+[229/348] compare/rowtest/sort_010.sql  (run_id 48E022BE5E36E6FF)
+  ok
+[230/348] queries/stackoverflow/SQLStorm/8056.sql  (run_id 93B9B63B724C3BD3)
+  ok
+[231/348] compare/rowtest/sort_100.sql  (run_id 9F7F461E9EAD9756)
+  ok
+[232/348] queries/stackoverflow/SQLStorm/9797.sql  (run_id 0CFEDF3061FE6FDD)
+  ok
+[233/348] queries/stackoverflow/SQLStorm/11809.sql  (run_id B8816873709DF5FF)
+  ok
+[234/348] queries/stackoverflow/SQLStorm/13357.sql  (run_id 745E0D80010CE53D)
+  ok
+[235/348] queries/stackoverflow/SQLStorm/1912.sql  (run_id 3291EAFF19964EC5)
+  ok
+[236/348] queries/stackoverflow/SQLStorm/31868.sql  (run_id F67FF18E65F5803A)
+  ok
+[237/348] queries/stackoverflow/SQLStorm/9711.sql  (run_id CBCD7F46AEBF3038)
+  ok
+[238/348] queries/stackoverflow/SQLStorm/12858.sql  (run_id BF21C56764A8043E)
+  ok
+[239/348] queries/stackoverflow/SQLStorm/19356.sql  (run_id A4AEFB93EDD3897D)
+  ok
+[240/348] queries/stackoverflow/SQLStorm/10709.sql  (run_id B1AAB0BB404D3D11)
+  ok
+[241/348] queries/stackoverflow/SQLStorm/19422.sql  (run_id 5CF1D95CC9F10BA5)
+  ok
+[242/348] queries/stackoverflow/SQLStorm/10186.sql  (run_id 501A543EEC5A8274)
+  ok
+[243/348] queries/stackoverflow/SQLStorm/31219.sql  (run_id BEE45724F1754621)
+  ok
+[244/348] queries/stackoverflow/SQLStorm/4910.sql  (run_id F0AF15F1D068F912)
+  ok
+[245/348] queries/stackoverflow/SQLStorm/18330.sql  (run_id 0B2A8035B251F5AD)
+  ok
+[246/348] queries/stackoverflow/SQLStorm/5063.sql  (run_id 9D07D5E13205CE73)
+  ok
+[247/348] queries/stackoverflow/SQLStorm/15743.sql  (run_id E26D1D3C1C727E5E)
+  ok
+[248/348] queries/stackoverflow/SQLStorm/18272.sql  (run_id 3C8E84EC59E709B2)
+  ok
+[249/348] queries/stackoverflow/SQLStorm/15473.sql  (run_id B7F86BA3C13CE565)
+  ok
+[250/348] queries/stackoverflow/SQLStorm/11578.sql  (run_id 332BE19ACF52CFCE)
+  ok
+[251/348] queries/stackoverflow/SQLStorm/16361.sql  (run_id 608D67E055DBA539)
+  ok
+[252/348] queries/stackoverflow/SQLStorm/14751.sql  (run_id 2740B5339FF02F2F)
+  ok
+[253/348] queries/stackoverflow/SQLStorm/19168.sql  (run_id 47BA13EF54E293A6)
+  ok
+[254/348] compare/rowtest/join_010.sql  (run_id EAB71E6CD1D77EB0)
+  ok
+[255/348] queries/stackoverflow/SQLStorm/8821.sql  (run_id 4B216FE11836976A)
+  ok
+[256/348] queries/stackoverflow/SQLStorm/15337.sql  (run_id A894E349836A14D2)
+  ok
+[257/348] queries/stackoverflow/SQLStorm/20747.sql  (run_id C384415AD79C8EE5)
+  ok
+[258/348] queries/stackoverflow/SQLStorm/7921.sql  (run_id E7FEBE1EC51CFCFE)
+  ok
+[259/348] queries/stackoverflow/SQLStorm/10533.sql  (run_id 34DD08D109080A79)
+  ok
+[260/348] queries/stackoverflow/SQLStorm/34068.sql  (run_id 72E43929224B2279)
+  ok
+[261/348] queries/stackoverflow/SQLStorm/15322.sql  (run_id 52B4C089CA291614)
+  ok
+[262/348] queries/stackoverflow/SQLStorm/12014.sql  (run_id 5059D63E0B0A8285)
+  ok
+[263/348] queries/stackoverflow/SQLStorm/187.sql  (run_id DD718F67D99E41E5)
+  ok
+[264/348] queries/stackoverflow/SQLStorm/29080.sql  (run_id 5F1D3E5100E1FA3C)
+  ok
+[265/348] queries/stackoverflow/SQLStorm/14876.sql  (run_id F7E31E22993712F2)
+  ok
+[266/348] queries/stackoverflow/SQLStorm/19504.sql  (run_id 40B17F1A3CF97046)
+  ok
+[267/348] queries/stackoverflow/SQLStorm/17043.sql  (run_id D3276FA76B4DB53F)
+  ok
+[268/348] queries/stackoverflow/SQLStorm/8147.sql  (run_id 4CB75F361E9FBE0F)
+  ok
+[269/348] queries/stackoverflow/SQLStorm/9457.sql  (run_id FE33360F24EB07A7)
+  ok
+[270/348] queries/stackoverflow/SQLStorm/4888.sql  (run_id BCFF1427C684B6D4)
+  ok
+[271/348] queries/stackoverflow/SQLStorm/14794.sql  (run_id F18CBF70F0BB4BDC)
+  ok
+[272/348] queries/stackoverflow/SQLStorm/15443.sql  (run_id 07FB3A9C8D6AFE30)
+  ok
+[273/348] queries/stackoverflow/SQLStorm/7333.sql  (run_id A10734710D5861E8)
+  ok
+[274/348] compare/rowtest/scan_010.sql  (run_id DEBF52A48F00B7B0)
+  ok
+[275/348] queries/stackoverflow/SQLStorm/18373.sql  (run_id C9200CB531D5EF08)
+  ok
+[276/348] queries/stackoverflow/SQLStorm/26048.sql  (run_id 451DD90D50F49EFF)
+  ok
+[277/348] queries/stackoverflow/SQLStorm/720.sql  (run_id A3F469AD2AAE84B9)
+  ok
+[278/348] queries/stackoverflow/SQLStorm/19531.sql  (run_id 169D1FE48F3133E0)
+  ok
+[279/348] queries/stackoverflow/SQLStorm/19009.sql  (run_id 8698F515C678E286)
+  ok
+[280/348] queries/stackoverflow/SQLStorm/24512.sql  (run_id B85CE9B3B6210BF7)
+  ok
+[281/348] queries/stackoverflow/SQLStorm/16542.sql  (run_id F82963C99F0F1662)
+  ok
+[282/348] queries/stackoverflow/SQLStorm/14182.sql  (run_id B613E79A2BDAF4BA)
+  ok
+[283/348] compare/rowtest/agg_010.sql  (run_id D03AD899C9CB16CA)
+  ok
+[284/348] queries/stackoverflow/SQLStorm/12540.sql  (run_id FCE696D7A08B33CD)
+  ok
+[285/348] queries/stackoverflow/SQLStorm/18412.sql  (run_id 4F33D0DFC0E43488)
+  ok
+[286/348] queries/stackoverflow/SQLStorm/3834.sql  (run_id 5701365390CBC105)
+  ok
+[287/348] queries/stackoverflow/SQLStorm/3301.sql  (run_id 52C863A75FBEE75B)
+  ok
+[288/348] queries/stackoverflow/SQLStorm/11926.sql  (run_id 9319B9F3D5B8E92C)
+  ok
+[289/348] compare/rowtest/join_025.sql  (run_id 7375A7E687CFDF46)
+  ok
+[290/348] queries/stackoverflow/SQLStorm/13092.sql  (run_id B412156FD97F5EEF)
+  ok
+[291/348] queries/stackoverflow/SQLStorm/10979.sql  (run_id 4E52634CFC9C81DE)
+  ok
+[292/348] queries/stackoverflow/SQLStorm/32565.sql  (run_id E54D45E5D839F5E5)
+  ok
+[293/348] compare/rowtest/agg_050.sql  (run_id C9AC673D1AA57618)
+  ok
+[294/348] queries/stackoverflow/SQLStorm/5049.sql  (run_id 012F31932EF8B798)
+  ok
+[295/348] queries/stackoverflow/SQLStorm/10818.sql  (run_id 7FCDFF2119D423F4)
+  ok
+[296/348] compare/rowtest/join_025.sql  (run_id F4BDA6F9472D5E35)
+  ok
+[297/348] queries/stackoverflow/SQLStorm/14242.sql  (run_id BA072794EE85AC63)
+  ok
+[298/348] queries/stackoverflow/SQLStorm/10125.sql  (run_id 95EDEDCEF47B29EA)
+  ok
+[299/348] compare/rowtest/scan_100.sql  (run_id BDAEC221FBAC221F)
+  ok
+[300/348] queries/stackoverflow/SQLStorm/2453.sql  (run_id 78892127C1576315)
+  ok
+[301/348] queries/stackoverflow/SQLStorm/2784.sql  (run_id 0D6B0FC629F01F84)
+  ok
+[302/348] queries/stackoverflow/SQLStorm/435.sql  (run_id 3D0D36CA45BF903A)
+  ok
+[303/348] queries/stackoverflow/SQLStorm/28099.sql  (run_id 371994C201407732)
+  ok
+[304/348] compare/rowtest/sort_025.sql  (run_id 70B89C67F8EA7D11)
+  ok
+[305/348] compare/rowtest/scan_010.sql  (run_id B8E4D235AFE343E5)
+  ok
+[306/348] queries/stackoverflow/SQLStorm/23020.sql  (run_id 27AAAA720B16FFD2)
+  ok
+[307/348] compare/rowtest/sort_050.sql  (run_id 5AE89B982B91C287)
+  ok
+[308/348] queries/stackoverflow/SQLStorm/12441.sql  (run_id E8D89E1F3E61A196)
+  ok
+[309/348] queries/stackoverflow/SQLStorm/13966.sql  (run_id 933CD9FC154A778B)
+  ok
+[310/348] queries/stackoverflow/SQLStorm/5788.sql  (run_id 19C694A585F63A1E)
+  ok
+[311/348] queries/stackoverflow/SQLStorm/14130.sql  (run_id 1484B6DE3DDF90E8)
+  ok
+[312/348] queries/stackoverflow/SQLStorm/12256.sql  (run_id F8703CDE2666E28A)
+  ok
+[313/348] compare/rowtest/agg_050.sql  (run_id BD18077A3133884B)
+  ok
+[314/348] queries/stackoverflow/SQLStorm/16469.sql  (run_id C8CB07CFDBA6B43C)
+  ok
+[315/348] queries/stackoverflow/SQLStorm/15241.sql  (run_id 10BCF18452D83C77)
+  ok
+[316/348] queries/stackoverflow/SQLStorm/15234.sql  (run_id E4FA30906B52B4FE)
+  ok
+[317/348] queries/stackoverflow/SQLStorm/14378.sql  (run_id 9CD3D5A9699F2402)
+  ok
+[318/348] queries/stackoverflow/SQLStorm/34677.sql  (run_id 0433AE9B11DD8D11)
+  ok
+[319/348] queries/stackoverflow/SQLStorm/33447.sql  (run_id C7461947D148289F)
+  ok
+[320/348] queries/stackoverflow/SQLStorm/3427.sql  (run_id 2F415CCF27621309)
+  ok
+[321/348] queries/stackoverflow/SQLStorm/17704.sql  (run_id 0E3763E5DA605A71)
+  ok
+[322/348] queries/stackoverflow/SQLStorm/32459.sql  (run_id 7535ACD2265515A4)
+  ok
+[323/348] queries/stackoverflow/SQLStorm/22949.sql  (run_id 75699D9901916C0A)
+  ok
+[324/348] queries/stackoverflow/SQLStorm/3121.sql  (run_id 5862347BDEA9D767)
+  ok
+[325/348] queries/stackoverflow/SQLStorm/4233.sql  (run_id 5E9FA6A175250CB5)
+  ok
+[326/348] queries/stackoverflow/SQLStorm/29886.sql  (run_id A178ED7D1F2B9713)
+  ok
+[327/348] queries/stackoverflow/SQLStorm/10383.sql  (run_id B804164D1A794B47)
+  ok
+[328/348] queries/stackoverflow/SQLStorm/15436.sql  (run_id 3F8ABFFCF4C70180)
+  ok
+[329/348] queries/stackoverflow/SQLStorm/542.sql  (run_id C5B1D834DD39FC53)
+  ok
+[330/348] queries/stackoverflow/SQLStorm/10922.sql  (run_id 18E1D3AFA0F56E01)
+  ok
+[331/348] queries/stackoverflow/SQLStorm/21053.sql  (run_id 67F4C3EDAD9AF763)
+  ok
+[332/348] queries/stackoverflow/SQLStorm/3879.sql  (run_id 68E8F9C2BBE42857)
+  ok
+[333/348] queries/stackoverflow/SQLStorm/15797.sql  (run_id 9231EE68C737F2DB)
+  ok
+[334/348] queries/stackoverflow/SQLStorm/14200.sql  (run_id C1C7BA765EB02ADD)
+  ok
+[335/348] compare/rowtest/scan_050.sql  (run_id ED070DCD146E28D3)
+  ok
+[336/348] queries/stackoverflow/SQLStorm/20274.sql  (run_id DF54441BA1612E22)
+  ok
+[337/348] queries/stackoverflow/SQLStorm/30466.sql  (run_id 88AB10606AAF93DD)
+  ok
+[338/348] queries/stackoverflow/SQLStorm/9220.sql  (run_id DFC6424EAC4C751C)
+  ok
+[339/348] queries/stackoverflow/SQLStorm/16164.sql  (run_id B0C1754683F9D7B3)
+  ok
+[340/348] queries/stackoverflow/SQLStorm/16536.sql  (run_id F0A01EEE1760CFE1)
+  ok
+[341/348] queries/stackoverflow/SQLStorm/9856.sql  (run_id 8D4B9AD368AD8CC9)
+  ok
+[342/348] compare/rowtest/join_010.sql  (run_id 4EA05A1BF48A867C)
+  ok
+[343/348] queries/stackoverflow/SQLStorm/13101.sql  (run_id 1D88AE3C073D2D94)
+  ok
+[344/348] queries/stackoverflow/SQLStorm/28405.sql  (run_id BB7E83F539507C55)
+  ok
+[345/348] queries/stackoverflow/SQLStorm/9191.sql  (run_id FA68FBF3F8208B1D)
+  ok
+[346/348] queries/stackoverflow/SQLStorm/12979.sql  (run_id C12489C0F193EF96)
+  ok
+[347/348] queries/stackoverflow/SQLStorm/142.sql  (run_id 4F8830DE392F4D4F)
+  ok
+[348/348] compare/rowtest/scan_050.sql  (run_id BDDB9A451E77F9DE)
+  ok
+clock_control: no_turbo restored to 0
+clock_control: governor restored to powersave
+clock_control: max_freq restored to 3600000 kHz
+run_id:        compare_user01_jit_off_w2_b1_p1_20261216T174927Z
+started_utc:   2026-12-16T17:49:33Z
+finished_utc:  2026-12-16T19:51:37Z
+total_runtime: 02:02:04  (7324 seconds)   avg_per_entry: 21s
+entries:       348   ok: 348   failed: 0
+-- parameters --
+pg:                 18
+db:                 stackoverflow_1gb
+queries_dir:        queries/stackoverflow/SQLStorm
+queries:            316
+repeats:            1
+batch_sizes:        1 4
+size_order:         fixed
+runs_per_size:      1
+warmup:             2
+batch_cap_slow:     none (slow_copy_sec 1)
+statement_timeout:  180s
+idle_baseline_s:    5
+idle_after_s:       0
+warmup_fail_skip:   1
+workers:            2
+port:               5434
+psql_client:        /usr/lib/postgresql/18/bin/psql (psql (PostgreSQL) 18.6 (Ubuntu 18.6-1.pgdg24.04+2); PSQL_VER=auto)
+libpq5:             19.0-2.pgdg24.04+1
+logs_root:          logs/compare/warm_stepup
+run_dir:            logs/compare/warm_stepup/compare_user01_jit_off_w2_b1_p1_20261216T174927Z
+order_file:         compare/set_extended/order_p1.txt
+saved_order:        logs/compare/warm_stepup/compare_user01_jit_off_w2_b1_p1_20261216T174927Z/run_order_compare_user01_jit_off_w2_b1_p1_20261216T174927Z.txt
+-- thermal / clock --
+thermal_policy:     gate T_LO=40 T_HI=60 PREHEAT_MAX_S=60 COOLDOWN_MAX_S=120
+fix_clock:          1
+clock_max_khz:      2500000
+clock_no_turbo: 0
+clock_governor: performance
+clock_min_freq_khz: 400000
+clock_max_freq_khz: 2500000
+rapl_pl1_w:         22.0
+rapl_pl1_tau_s:     27.98
+rapl_pl2_w:         44.0
+dmesg_throttle_msgs: 0 during run (0 total)
+-- c-states / rapl trace --
+cstate_policy:      none
+cstate_driver: intel_idle
+cstate_governor: menu
+cstate_states: POLL C1 C1E C3 C6 C7s C8 C9 C10
+cstate_disabled: (none)
+cstate_log:         1
+rapl_sample_ms:     0
+smt:                keep
+smt_control: on
+smt_active: 1
+smt_online_cpus: 8 of 8
+-- node --
+host:               user01
+cpu_model:          Intel(R) Core(TM) i5-8350U CPU @ 1.70GHz
+cpu_packages:       1
+cpu_count:          8
+microcode:          0xec
+bios:               Dell Inc. 1.24.1 (01/24/2022)
+product:            Dell Inc. Latitude 7490
+memory_gb:          15
+freq_driver:        intel_pstate
+governor:           performance
+turbo:              no_turbo=0
+kernel:             6.8.0-147-generic
+rapl_zones:         package-0 core uncore dram psys 
+  compressed: 2.4 MB -> 0.4 MB (CSVs and console.log gzipped)
+  plain copies kept in archive/uncompressed/logs/compare/warm_stepup/compare_user01_jit_off_w2_b1_p1_20261216T174927Z/ (git-ignored)
+
+warm step-up done: 348 ok, 0 failed of 348 entries in 02:02:04
+  results dir: logs/compare/warm_stepup/compare_user01_jit_off_w2_b1_p1_20261216T174927Z/  (query_timing_stackoverflow_1gb.csv.gz, ..., summary.txt)
+  order: logs/compare/warm_stepup/compare_user01_jit_off_w2_b1_p1_20261216T174927Z/run_order_compare_user01_jit_off_w2_b1_p1_20261216T174927Z.txt   console: logs/compare/warm_stepup/compare_user01_jit_off_w2_b1_p1_20261216T174927Z/console.log.gz
+==> resumed apt-daily.timer
+==> resumed apt-daily-upgrade.timer
+==> checking logs/compare/warm_stepup/compare_user01_jit_off_w2_b1_p1_20261216T174927Z
+    scaling_max_khz  2500000
+    governor         performance
+    pg_version       18.6
+    mhz_mean         median 1157, range 662-2150 MHz over 696 measured batches
+    gate             348 entries gated, 0 started outside 40-60 C; waits 0.0 min in total, longest 0 s
+    entries          348 run, 0 warm-up failures, 0 failed measured batches
+    cstate_policy    none over 1740 windows
+    idle             cst_C10 97.4%, pkg_c2 96.5%, cst_C6 0.4%
+    measured         cst_C10 75.8%, pkg_c2 12.8%, cst_C8 5.0%
+    jit              off after the run
+    workers          limit 2; most launched by one query 2
+CHECK OK

@@ -16,8 +16,8 @@
 #   sudo bash test/cstate_check.sh                 # policies "all max=C6 max=C1E poll"
 #   sudo CSTATE_POLICIES="all max=C3" SECS=20 SAMPLE_MS=50 bash test/cstate_check.sh
 #
-# ENV: CSTATE_POLICIES (default "all max=C6 max=C1E poll"; on a machine with
-#      other state names, e.g. AMD acpi_idle "POLL C1 C2", use those), SECS
+# ENV: CSTATE_POLICIES (default "all max=C6 max=C1E poll"; on a machine
+#      without those states, e.g. AMD's "POLL C1 C2", one policy per state), SECS
 #      (window, default 20), SETTLE_S (default 3), SAMPLE_MS (default 100),
 #      OUT (CSV file to also write; default logs/cstate_check/<host>_<stamp>.csv)
 # The C-states are restored on exit, Ctrl-C included.
@@ -29,6 +29,12 @@ cd "$(dirname "$0")/.." || exit 1
 modprobe msr 2>/dev/null || true
 
 POLICIES="${CSTATE_POLICIES:-all max=C6 max=C1E poll}"
+# No C6 / C1E by that name (AMD): one policy per state this machine has.
+if [ -z "${CSTATE_POLICIES:-}" ]; then
+    for p in $POLICIES; do
+        bash run/cstate_control.sh resolve "$p" > /dev/null 2>&1 || { POLICIES="$(bash run/cstate_control.sh policies)"; break; }
+    done
+fi
 SECS="${SECS:-20}"; SETTLE_S="${SETTLE_S:-3}"; SAMPLE_MS="${SAMPLE_MS:-100}"
 OUT="${OUT:-logs/cstate_check/$(hostname -s)_$(date -u +%Y%m%dT%H%M%SZ).csv}"
 mkdir -p "$(dirname "$OUT")"

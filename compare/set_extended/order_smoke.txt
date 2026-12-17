@@ -1,0 +1,13 @@
+# smoke test of run_breakdown.sh: 4 SQLStorm + 8 row queries
+compare/rowtest/agg_010.sql
+compare/rowtest/sort_010.sql
+compare/rowtest/scan_100.sql
+compare/rowtest/join_100.sql
+queries/stackoverflow/SQLStorm/14563.sql
+compare/rowtest/scan_010.sql
+compare/rowtest/join_010.sql
+compare/rowtest/sort_100.sql
+compare/rowtest/agg_100.sql
+queries/stackoverflow/SQLStorm/19438.sql
+queries/stackoverflow/SQLStorm/16556.sql
+queries/stackoverflow/SQLStorm/5620.sql

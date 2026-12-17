@@ -10,7 +10,9 @@
 #   3. WARMUP unmeasured single-copy runs           (warm this query's data)
 #   4. step-up: RUNS measured batches at each N in BATCH_SIZES (N copies of
 #      the query in one psql process), warm, in the order SIZE_ORDER gives
-#   5. [idle window after the last batch - OFF by default, see IDLE_AFTER_S]
+#   5. [idle window after the last batch - OFF by default, see IDLE_AFTER_S;
+#      IDLE_BASELINE_S is the one before step 4, IDLE_SETTLE_S an unrecorded
+#      wait before either]
 #
 # Steps 2-4 are query_runner (bin/query_runner) on that ONE file; this script
 # owns the order, the cold start, the per-entry run ids and the run folder.
@@ -45,7 +47,7 @@
 # BATCH_SIZES RUNS DB_NAME PGVER LOGS_DIR (root for logs, default logs) or
 # LOGS_ROOT (default $LOGS_DIR/warm_stepup) RUNID ORDER_FILE STATEMENT_TIMEOUT
 # WORKERS THERMAL_EQUALISE T_LO T_HI PREHEAT_MAX_S COOLDOWN_MAX_S PREHEAT_S
-# FIX_CLOCK BATCH_CAP_SLOW SLOW_COPY_SEC IDLE_BASELINE_S IDLE_AFTER_S
+# FIX_CLOCK BATCH_CAP_SLOW SLOW_COPY_SEC IDLE_BASELINE_S IDLE_AFTER_S IDLE_SETTLE_S
 # WARMUP_FAIL_SKIP SIZE_ORDER SIZE_SEED COMPRESS_LOGS KEEP_UNCOMPRESSED CSTATE
 # CSTATE_LOG RAPL_SAMPLE_MS SMT PSQL_VER DRYRUN BIN.
 #
@@ -120,6 +122,7 @@ BATCH_CAP_SLOW="${BATCH_CAP_SLOW:-}"
 SLOW_COPY_SEC="${SLOW_COPY_SEC:-1}"
 IDLE_BASELINE_S="${IDLE_BASELINE_S:-0}"
 IDLE_AFTER_S="${IDLE_AFTER_S:-0}"
+IDLE_SETTLE_S="${IDLE_SETTLE_S:-0}"
 SIZE_ORDER="${SIZE_ORDER:-fixed}"
 SIZE_SEED="${SIZE_SEED:-}"
 COMPRESS_LOGS="${COMPRESS_LOGS:-1}"
@@ -302,7 +305,7 @@ echo "==> run_id=$RUNID  order ($total entries) -> $saved_order"
 
 echo "warm step-up: PG$PGVER  DB=$DB_NAME  DIR=$DIR  BATCH_SIZES='$BATCH_SIZES'$own_note  WARMUP=$WARMUP  RUNS=$RUNS  REPEATS=$REPEATS"
 echo "  thermal: $thermal_policy   fix_clock: $FIX_CLOCK (ceiling ${CLOCK_MAX_KHZ:-base freq})   batch cap: ${BATCH_CAP_SLOW:-none}"
-echo "  size order: $size_note   idle before/after: ${IDLE_BASELINE_S}s / ${IDLE_AFTER_S}s"
+echo "  size order: $size_note   idle before/after: ${IDLE_BASELINE_S}s / ${IDLE_AFTER_S}s (settle ${IDLE_SETTLE_S}s)"
 echo "  psql client: $PSQL ($psql_client)"
 echo "  c-states: $CSTATE${cstate_disables:+ (disables $cstate_disables)}   smt: $SMT   rapl trace: $([ "$RAPL_SAMPLE_MS" -gt 0 ] && echo "${RAPL_SAMPLE_MS} ms" || echo off)"
 [ "$SIZE_ORDER" != fixed ] && size_table
@@ -388,7 +391,7 @@ for i in "${!ORDER[@]}"; do
            THERMAL_EQUALISE="$THERMAL_EQUALISE" T_LO="$T_LO" T_HI="$T_HI" \
            PREHEAT_MAX_S="$PREHEAT_MAX_S" COOLDOWN_MAX_S="$COOLDOWN_MAX_S" PREHEAT_S="$PREHEAT_S" \
            BATCH_CAP_SLOW="$BATCH_CAP_SLOW" SLOW_COPY_SEC="$SLOW_COPY_SEC" \
-           IDLE_BASELINE_S="$IDLE_BASELINE_S" IDLE_AFTER_S="$IDLE_AFTER_S" WARMUP_FAIL_SKIP="$WARMUP_FAIL_SKIP" \
+           IDLE_BASELINE_S="$IDLE_BASELINE_S" IDLE_AFTER_S="$IDLE_AFTER_S" IDLE_SETTLE_S="$IDLE_SETTLE_S" WARMUP_FAIL_SKIP="$WARMUP_FAIL_SKIP" \
            RAPL_OPTIONAL="${RAPL_OPTIONAL:-}" RAPL_BACKEND="${RAPL_BACKEND:-}" \
            CSTATE_POLICY="$CSTATE" CSTATE_LOG="$CSTATE_LOG" RAPL_SAMPLE_MS="$RAPL_SAMPLE_MS" PSQL="$PSQL" \
            "$BIN/query_runner" >> "$console" 2>&1; then
@@ -433,6 +436,7 @@ throttle_msgs_after=$(dmesg 2>/dev/null | grep -ci 'clock throttled\|temperature
     echo "statement_timeout:  ${STATEMENT_TIMEOUT}s"
     echo "idle_baseline_s:    $IDLE_BASELINE_S"
     echo "idle_after_s:       $IDLE_AFTER_S"
+    echo "idle_settle_s:      $IDLE_SETTLE_S"
     echo "warmup_fail_skip:   $WARMUP_FAIL_SKIP"
     echo "workers:            ${WORKERS:-planner default}"
     echo "port:               $PORT"
@@ -458,6 +462,7 @@ throttle_msgs_after=$(dmesg 2>/dev/null | grep -ci 'clock throttled\|temperature
     echo "rapl_sample_ms:     $RAPL_SAMPLE_MS"
     echo "smt:                $SMT"
     echo "$smt_lines"
+    echo "pg_allowed_cpus:    $(v=$(systemctl show "postgresql@$PGVER-main" -p AllowedCPUs --value 2>/dev/null); echo "${v:-all}")"
     echo "-- node --"
     echo "$node_lines"
 } | tee "$RUN_DIR/summary.txt"

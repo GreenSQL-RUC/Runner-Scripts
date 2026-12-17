@@ -1,0 +1,2 @@
+# first 1 entries of compare/set/order.txt (smoke test)
+queries/stackoverflow/SQLStorm/5502.sql
