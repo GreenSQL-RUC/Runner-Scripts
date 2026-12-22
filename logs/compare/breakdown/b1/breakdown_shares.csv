@@ -1,21 +1,25 @@
 state,weighting,part,share_pct,ci_low,ci_high
 cold,by joules,idle draw,14.05,12.75,15.23
-cold,by joules,running,19.13,11.53,41.60
+cold,by joules,start-up,0.02,0.00,3.01
+cold,by joules,unexplained,19.12,11.53,41.40
 cold,by joules,rows,36.10,13.63,45.53
 cold,by joules,extra workers,8.73,1.71,18.34
 cold,by joules,cold cache,21.99,17.41,28.21
 warm,by joules,idle draw,14.12,12.40,15.83
-warm,by joules,running,25.69,15.48,55.85
+warm,by joules,start-up,0.02,0.00,4.04
+warm,by joules,unexplained,25.67,15.48,55.58
 warm,by joules,rows,48.46,18.30,60.66
 warm,by joules,extra workers,11.72,2.25,24.26
 warm,by joules,cold cache,0.00,0.00,0.00
 cold,per query,idle draw,14.34,14.04,14.66
-cold,per query,running,12.13,5.18,30.02
+cold,per query,start-up,0.04,0.00,6.80
+cold,per query,unexplained,12.09,5.18,29.52
 cold,per query,rows,28.40,10.50,35.35
 cold,per query,extra workers,1.55,0.25,3.12
 cold,per query,cold cache,43.58,41.49,45.70
 warm,per query,idle draw,14.11,13.53,14.69
-warm,per query,running,25.11,10.05,63.97
+warm,per query,start-up,0.13,0.00,20.20
+warm,per query,unexplained,24.98,10.05,62.23
 warm,per query,rows,61.65,22.79,76.71
 warm,per query,extra workers,-0.87,-3.59,1.71
 warm,per query,cold cache,0.00,0.00,0.00

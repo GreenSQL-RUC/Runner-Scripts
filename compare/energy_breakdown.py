@@ -12,17 +12,35 @@ measured joules at the reference worker limit (--ref, default 4):
                  for a query that the workers save energy
   rows           rows handled by the plan at limit 0 x joules per row, the median
                  slope of the four row-count tests; never more than what is left
-  running        the rest of the energy above idle of one process: what the row
-                 tests do not explain (wider rows, harder expressions, start-up)
+  start-up       the fixed joules of a query, the median intercept of the same
+                 row-count fits (not below 0); never more than what is left
+  unexplained    the rest of the energy above idle of one process: what neither
+                 the rows nor the fixed cost account for (wider rows, harder
+                 expressions, joins the row tests do not have). The parts add up
+                 to 100% because this one is the remainder: its size is how much
+                 the model leaves open.
 
-Idle, cold and workers are measured differences. The rows / running split rests
-on the row tests; its range over the four tests is printed. Only queries that
+Idle, cold and workers are measured differences. The rows / start-up /
+unexplained split rests on the row tests; its range over the four tests is
+printed (each test with its own slope and intercept).
+
+Time or power: every part is also split into what it costs through running
+time and through power (breakdown_timepower.csv). Energy = power x time, so a
+change from state 0 to 1 splits exactly on the log scale, ln(E1/E0) =
+ln(t1/t0) + ln(P1/P0); a part's joules are shared in that proportion
+(logarithmic-mean, LMDI, from the totals over all queries):
+  idle draw      all time (the idle watts do not change, only how long they last)
+  extra workers  energy above idle, limit 0 -> the reference limit, warm
+  cold cache     energy above idle, warm -> cold, at the reference limit
+  rows           the row-count tests, 10% -> 100% of the rows, one process
+  start-up, unexplained  not split: the fixed work of one process has no
+                 "before" to compare with. Only queries that
 passed in every block count. "by joules" weighs a query by its energy (share of
 all energy), "per query" counts every query the same. 95% intervals: bootstrap
 over the queries; for rows and running widened to the range of the four row tests.
 
 Writes breakdown_shares.csv, breakdown_levels.csv, breakdown_changes.csv,
-breakdown_queries.csv and breakdown.svg / changes.svg. Standard library only.
+breakdown_timepower.csv, breakdown_queries.csv and breakdown.svg / changes.svg. Standard library only.
 """
 import argparse
 import collections
@@ -35,7 +53,8 @@ import random
 import statistics as st
 
 csv.field_size_limit(10 ** 9)
-PARTS = ["idle draw", "running", "rows", "extra workers", "cold cache"]
+PARTS = ["idle draw", "start-up", "unexplained", "rows", "extra workers", "cold cache"]
+IR = (1, 2, 3)                                          # the parts that rest on the row tests
 KINDS = ("scan", "agg", "join", "sort")
 
 
@@ -158,22 +177,25 @@ def main():
         qs = sorted(q for q in full if f"/rowtest/{kind}_" in q)
         if len(qs) >= 2:
             c0, b, r2 = slope([(M[q][0]["warm"]["rows"], act(q, 0, "warm")) for q in qs])
-            per_row[kind] = b
+            per_row[kind] = (b, c0)
             print(f"  {kind:5s} {b:6.3f} J per million rows + {c0:6.3f} J fixed   (R2 {r2:.4f}, {len(qs)} sizes)")
     if not per_row:
         raise SystemExit("no row-count tests in this experiment")
-    jrow = st.median(per_row.values())
-    lo_r, hi_r = min(per_row.values()), max(per_row.values())
-    print(f"  used: {jrow:.3f} J per million rows (range {lo_r:.3f}-{hi_r:.3f})")
+    jrow = st.median(b for b, _ in per_row.values())
+    jfix = max(st.median(c for _, c in per_row.values()), 0.0)
+    tests = list(per_row.values())
+    print(f"  used: {jrow:.3f} J per million rows (range {min(b for b, _ in tests):.3f}-{max(b for b, _ in tests):.3f}), "
+          f"{jfix:.3f} J fixed per query (range {max(min(c for _, c in tests), 0):.3f}-{max(max(c for _, c in tests), 0):.3f})")
 
-    def split(q, state, jr):
+    def split(q, state, jr, jf):
         """Parts of one query in joules; they add up to the measured energy."""
         e = M[q][a.ref]["warm" if state == "warm" else "cold"]
         base = act(q, 0, "warm")                                     # one process above idle
         rows = min(max(base, 0), jr * M[q][0]["warm"]["rows"])
+        fixed = min(max(base - rows, 0), max(jf, 0))
         workers = act(q, a.ref, "warm") - base
         cold = 0.0 if state == "warm" else e["j"] - pidle[a.ref] * e["s"] - base - workers
-        return [pidle[a.ref] * e["s"], base - rows, rows, workers, cold]
+        return [pidle[a.ref] * e["s"], fixed, base - rows - fixed, rows, workers, cold]
 
     def shares(parts, per_query):
         if per_query:
@@ -183,22 +205,22 @@ def main():
         return [100 * t / math.fsum(tot) for t in tot]
 
     rnd = random.Random(1)
-    P = {s: [split(q, s, jrow) for q in storm] for s in ("cold", "warm")}
+    P = {s: [split(q, s, jrow, jfix) for q in storm] for s in ("cold", "warm")}
     res, rows_out = {}, []
     for per_query in (False, True):
         for state in ("cold", "warm"):
             v = shares(P[state], per_query)
             sorted_cols = [sorted(c) for c in zip(*(shares(rnd.choices(P[state], k=len(storm)), per_query) for _ in range(a.boot)))]
             ci = [(c[int(.025 * a.boot)], c[min(a.boot - 1, int(.975 * a.boot))]) for c in sorted_cols]
-            alt = [shares([split(q, state, j) for q in storm], per_query) for j in (lo_r, hi_r)]
-            rng = [x[2] for x in alt]
-            for i in (1, 2):                                     # running / rows: also the spread of the row tests
-                ci[i] = (min(ci[i][0], alt[0][i], alt[1][i]), max(ci[i][1], alt[0][i], alt[1][i]))
+            alt = [shares([split(q, state, b, c) for q in storm], per_query) for b, c in tests]
+            rng = sorted(x[3] for x in alt)
+            for i in IR:                                         # also the spread over the four row tests
+                ci[i] = (min([ci[i][0]] + [x[i] for x in alt]), max([ci[i][1]] + [x[i] for x in alt]))
             res[per_query, state] = (v, ci)
             name = "per query" if per_query else "by joules"
             print(f"\n{state} run, {name}: " + ", ".join(f"{n} {x:.1f}% [{l:.1f}, {h:.1f}]" for n, x, (l, h) in zip(PARTS, v, ci)
                                                            if not (state == "warm" and n == "cold cache")))
-            print(f"  rows with the cheapest / dearest row test: {rng[0]:.1f}% / {rng[1]:.1f}% (the difference moves to running)")
+            print(f"  rows with the cheapest / dearest row test: {rng[0]:.1f}% / {rng[-1]:.1f}% (the difference moves to unexplained)")
             rows_out += [[state, name, n, f"{x:.2f}", f"{l:.2f}", f"{h:.2f}"] for n, x, (l, h) in zip(PARTS, v, ci)]
     table(f"{a.exp}/breakdown_shares.csv", "state,weighting,part,share_pct,ci_low,ci_high".split(","), rows_out)
     sub = f"{len(storm)} queries, PG18, JIT off, worker limit {a.ref}, share of all joules, bars sum to 100%, lines = uncertainty"
@@ -235,6 +257,37 @@ def main():
     bars(f"{a.exp}/changes.svg", "Why the energy changes: time or power", "(1 + time) x (1 + power) = 1 + energy; totals over all queries",
          [o[0] for o in few], [(n, c, [float(o[i]) for o in few], None) for i, n, c in ((1, "Energy", "#2b63d9"), (2, "Time", "#8a93a3"), (3, "Power", "#e08a2e"))])
 
+    # Each part through time or through power (see the top of the file).
+    def lmdi(a0, t0, a1, t1):
+        """Share of a change a0 -> a1 (joules over t0 -> t1 seconds) that comes through time."""
+        if min(a0, a1, t0, t1) <= 0 or a0 == a1:
+            return None
+        return math.log(t1 / t0) / math.log(a1 / a0)
+    atot = lambda w, k: math.fsum(act(q, w, k) for q in storm)
+    via_time = {"idle draw": 1.0,
+                "extra workers": lmdi(atot(0, "warm"), tot(0, "warm", "s"), atot(a.ref, "warm"), tot(a.ref, "warm", "s")),
+                "cold cache": lmdi(atot(a.ref, "warm"), tot(a.ref, "warm", "s"), atot(a.ref, "cold"), tot(a.ref, "cold", "s"))}
+    if r[10] and len(r[10]) == len(r[100]):
+        rq = {p: [q for q in sorted(full) if "/rowtest/" in q and q.endswith(f"_{p:03d}.sql")] for p in (10, 100)}
+        ra = {p: (math.fsum(act(q, 0, "warm") for q in rq[p]), math.fsum(M[q][0]["warm"]["s"] for q in rq[p])) for p in (10, 100)}
+        via_time["rows"] = lmdi(*ra[10], *ra[100])
+    print("\neach part through time or through power (share of all joules; LMDI on the totals)")
+    out = []
+    for state in ("cold", "warm"):
+        v = res[False, state][0]
+        for n, x in zip(PARTS, v):
+            if state == "warm" and n == "cold cache":
+                continue
+            f = via_time.get(n)
+            tm, pw = (None, None) if f is None else (x * f, x * (1 - f))
+            out.append([state, n, f"{x:.2f}"] + ["" if y is None else f"{y:.2f}" for y in (tm, pw)])
+            print(f"  {state} {n:13s} {x:6.1f}%  " + ("not split (no before state)" if f is None
+                                                        else f"time {tm:6.1f}%  power {pw:6.1f}%"))
+        tt = sum(x * via_time[n] for n, x in zip(PARTS, v) if via_time.get(n) is not None)
+        tp = sum(x * (1 - via_time[n]) for n, x in zip(PARTS, v) if via_time.get(n) is not None)
+        print(f"  {state} total: {tt:.1f}% through time, {tp:.1f}% through power, {100 - tt - tp:.1f}% not split")
+    table(f"{a.exp}/breakdown_timepower.csv", "state,part,share_pct,via_time_pct,via_power_pct".split(","), out)
+
     plans = collections.defaultdict(set)
     if os.path.exists(f"{a.exp}/plan_shapes.csv"):
         for x in csv.DictReader(open(f"{a.exp}/plan_shapes.csv")):
@@ -245,10 +298,10 @@ def main():
         if same and len(same) < len(storm):
             for state in ("cold", "warm"):
                 print(f"  {state} by joules, same-plan queries only: " + ", ".join(
-                    f"{n} {x:.1f}%" for n, x in zip(PARTS, shares([split(q, state, jrow) for q in same], False))))
+                    f"{n} {x:.1f}%" for n, x in zip(PARTS, shares([split(q, state, jrow, jfix) for q in same], False))))
     table(f"{a.exp}/breakdown_queries.csv", ["query", "plan_changes", "warm_j", "warm_s", "workers", "rows_m"] + [f"{s}_{p.replace(' ', '_')}_j" for s in P for p in PARTS],
           [[q, int(len(plans[q]) > 1)] + [f"{M[q][a.ref]['warm'][k]:.4f}" for k in ("j", "s", "w", "rows")] + [f"{x:.4f}" for s in P for x in P[s][i]] for i, q in enumerate(storm)])
-    print(f"\nwritten to {a.exp}/: breakdown.svg changes.svg breakdown_*.csv")
+    print(f"\nwritten to {a.exp}/: breakdown.svg changes.svg breakdown_*.csv (incl. breakdown_timepower.csv)")
 
 
 if __name__ == "__main__":

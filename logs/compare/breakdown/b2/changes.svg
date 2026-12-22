@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 470" font-family="sans-serif" font-size="13" fill="#222">
+<rect width="860" height="470" fill="#fff"/><text x="62" y="26" font-size="18" font-weight="600">Why the energy changes: time or power</text>
+<text x="62" y="46" fill="#555">(1 + time) x (1 + power) = 1 + energy; totals over all queries</text>
+<line x1="62" x2="844" y1="400.0" y2="400.0" stroke="#e3e6ea"/><text x="54" y="404.0" text-anchor="end" fill="#555">-20%</text>
+<line x1="62" x2="844" y1="347.3" y2="347.3" stroke="#e3e6ea"/><text x="54" y="351.3" text-anchor="end" fill="#555">-10%</text>
+<line x1="62" x2="844" y1="294.7" y2="294.7" stroke="#888"/><text x="54" y="298.7" text-anchor="end" fill="#555">0%</text>
+<line x1="62" x2="844" y1="242.0" y2="242.0" stroke="#e3e6ea"/><text x="54" y="246.0" text-anchor="end" fill="#555">10%</text>
+<line x1="62" x2="844" y1="189.3" y2="189.3" stroke="#e3e6ea"/><text x="54" y="193.3" text-anchor="end" fill="#555">20%</text>
+<line x1="62" x2="844" y1="136.7" y2="136.7" stroke="#e3e6ea"/><text x="54" y="140.7" text-anchor="end" fill="#555">30%</text>
+<line x1="62" x2="844" y1="84.0" y2="84.0" stroke="#e3e6ea"/><text x="54" y="88.0" text-anchor="end" fill="#555">40%</text>
+<rect x="62" y="58" width="12" height="12" fill="#2b63d9"/><text x="80" y="69">Energy</text>
+<rect x="150" y="58" width="12" height="12" fill="#8a93a3"/><text x="168" y="69">Time</text>
+<rect x="222" y="58" width="12" height="12" fill="#e08a2e"/><text x="240" y="69">Power</text>
+<text x="140.2" y="424" text-anchor="middle">0 to 1 workers</text>
+<rect x="84.9" y="268.9" width="35.5" height="25.8" fill="#2b63d9"/><text x="102.7" y="262.9" text-anchor="middle">5%</text>
+<rect x="122.4" y="294.7" width="35.5" height="52.1" fill="#8a93a3"/><text x="140.2" y="340.8" text-anchor="middle">-10%</text>
+<rect x="160.0" y="208.3" width="35.5" height="86.4" fill="#e08a2e"/><text x="177.7" y="202.3" text-anchor="middle">16%</text>
+<text x="296.6" y="424" text-anchor="middle">0 to 2 workers</text>
+<rect x="241.3" y="252.5" width="35.5" height="42.1" fill="#2b63d9"/><text x="259.1" y="246.5" text-anchor="middle">8%</text>
+<rect x="278.8" y="294.7" width="35.5" height="85.3" fill="#8a93a3"/><text x="296.6" y="374.0" text-anchor="middle">-16%</text>
+<rect x="316.4" y="143.0" width="35.5" height="151.7" fill="#e08a2e"/><text x="334.1" y="137.0" text-anchor="middle">29%</text>
+<text x="453.0" y="424" text-anchor="middle">0 to 3 workers</text>
+<rect x="397.7" y="249.9" width="35.5" height="44.8" fill="#2b63d9"/><text x="415.5" y="243.9" text-anchor="middle">8%</text>
+<rect x="435.2" y="294.7" width="35.5" height="96.4" fill="#8a93a3"/><text x="453.0" y="385.0" text-anchor="middle">-18%</text>
+<rect x="472.8" y="121.9" width="35.5" height="172.7" fill="#e08a2e"/><text x="490.5" y="115.9" text-anchor="middle">33%</text>
+<text x="609.4" y="424" text-anchor="middle">0 to 4 workers</text>
+<rect x="554.1" y="239.9" width="35.5" height="54.8" fill="#2b63d9"/><text x="571.9" y="233.9" text-anchor="middle">10%</text>
+<rect x="591.6" y="294.7" width="35.5" height="92.7" fill="#8a93a3"/><text x="609.4" y="381.4" text-anchor="middle">-18%</text>
+<rect x="629.2" y="115.1" width="35.5" height="179.6" fill="#e08a2e"/><text x="646.9" y="109.1" text-anchor="middle">34%</text>
+<text x="765.8" y="424" text-anchor="middle">warm to cold</text>
+<rect x="710.5" y="126.7" width="35.5" height="168.0" fill="#2b63d9"/><text x="728.3" y="120.7" text-anchor="middle">32%</text>
+<rect x="748.0" y="134.0" width="35.5" height="160.6" fill="#8a93a3"/><text x="765.8" y="128.0" text-anchor="middle">30%</text>
+<rect x="785.6" y="288.9" width="35.5" height="5.8" fill="#e08a2e"/><text x="803.3" y="282.9" text-anchor="middle">1%</text>
+</svg>

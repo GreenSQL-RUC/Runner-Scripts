@@ -15,7 +15,9 @@
 # be a WRITE deploy key of that repository; the file given is copied, so delete
 # it afterwards. Without a key file an already installed key is kept.
 #
-# ENV: RESULTS_REPO (default git@github.com:GreenSQL-RUC/CloudLab-Results.git)
+# ENV: RESULTS_REPO (default git@github.com:GreenSQL-RUC/CloudLab-Results.git;
+#                  where outgoing port 22 is blocked, through port 443:
+#                  ssh://git@ssh.github.com:443/GreenSQL-RUC/CloudLab-Results.git)
 #      PUSH_CRON   (default "17 4 * * *"; "off" = only when a job ends). A push
 #                  costs a few seconds of one core, so it is daily, not hourly.
 #      NO_PUSH=1   install only
@@ -42,6 +44,9 @@ done
 host_key="$(grep -o 'github.com ssh-ed25519 [A-Za-z0-9+/=]*' "$ROOT/cloudlab/profile.py" | awk 'length($3) > 40' | head -1)"
 [ -n "$host_key" ] || { echo "!! GitHub host key not found in cloudlab/profile.py" >&2; exit 1; }
 grep -qF "$host_key" /etc/ssh/ssh_known_hosts 2>/dev/null || echo "$host_key" >> /etc/ssh/ssh_known_hosts
+# ssh.github.com:443 (for networks that block port 22) has the same host key.
+k443="[ssh.github.com]:443 ${host_key#github.com }"
+grep -qF "$k443" /etc/ssh/ssh_known_hosts || echo "$k443" >> /etc/ssh/ssh_known_hosts
 
 install -d -m 700 /etc/greensql
 if [ -n "$KEY" ]; then
@@ -58,6 +63,8 @@ ln -sfn "$ROOT" "$data/GreenSQL"
 bash "$ROOT/run/node_info.sh" > "$data/node_info.txt"
 { echo "GREENSQL_NODE=$FOLDER"; echo "GREENSQL_DATA=$data"
   echo "GREENSQL_RESULTS_REPO=$REPO"; echo "GREENSQL_RESULTS_KEY=/etc/greensql/results_key"; } > /etc/greensql.conf
+# A rerun with another RESULTS_REPO: the push script's clone keeps its old address otherwise.
+[ -d "$data/results/.git" ] && git -C "$data/results" remote set-url origin "$REPO"
 if [ "$CRON" = off ]; then
     echo "# off: results are pushed when a detached job ends" > /etc/cron.d/greensql-push-results
 else

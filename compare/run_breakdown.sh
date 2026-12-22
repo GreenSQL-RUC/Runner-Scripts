@@ -16,7 +16,8 @@
 # Writes logs/compare/breakdown/<experiment>/: runs.tsv (pass, limit, run dir),
 # plan_shapes.csv and the analysis (compare/energy_breakdown.py). Started again
 # with the same name it skips the blocks that passed, so it can be resumed.
-# The worker limit and JIT are put back at the end (make set-parameters).
+# The worker limit and JIT are put back at the end (make set-parameters), and
+# automatic upgrades (apt timers) are paused from start to end.
 #
 # ENV: LEVELS ("0 1 2 3 4"), PASSES ("1 2"), STATEMENT_TIMEOUT (180: long enough
 #      that a slow query does not drop out only at limit 0), SUDO_PASSWORD (a).
@@ -39,11 +40,27 @@ PORT=$(pg_lsclusters -h | awk '$1 == 18 && $2 == "main" {print $3}')
 [ -n "$PORT" ] || { echo "!! no PG18 main cluster" >&2; exit 1; }
 mkdir -p "$OUT"; touch "$RUNS"
 
+# Automatic upgrades stay paused for the whole experiment, not per block:
+# run_compare.sh pauses them itself but starts them again at its end, and in b1
+# they fired at the start of the next block (2026-12-16 19:51Z, 12-17 08:03Z).
+# A timer this script stopped is inactive inside each block, so run_compare.sh
+# leaves it alone; it is started again here, once, at the very end.
+UNITS="apt-daily.timer apt-daily-upgrade.timer"; stopped=""
 restore(){ echo "==> testing parameters back to their defaults"
-    env -u JIT SUDO_PASSWORD="$PW" make --no-print-directory set-parameters PGVER=18 2>&1 | grep -E "per_gather=|jit=|!!"; }
+    env -u JIT SUDO_PASSWORD="$PW" make --no-print-directory set-parameters PGVER=18 2>&1 | grep -E "per_gather=|jit=|!!"
+    for u in $stopped; do printf '%s\n' "$PW" | sudo -S -p '' systemctl start "$u" && echo "==> resumed $u"; done; }
 trap restore EXIT
 trap 'exit 130' INT TERM
 
+prime
+for u in $UNITS; do
+    if systemctl is-active --quiet "$u"; then
+        sudo -n systemctl stop "$u" && stopped="$stopped $u" && echo "==> paused $u until the end"
+    fi
+done
+apt_busy(){ pgrep -x 'apt|apt-get|dpkg' >/dev/null || pgrep -f '^/usr/bin/python3 /usr/bin/unattended-upgrade' >/dev/null; }
+for _ in $(seq 1 60); do apt_busy || break; echo "    waiting for a running apt/dpkg to finish..."; sleep 10; done
+apt_busy && { echo "!! apt/dpkg still running after 10 min" >&2; exit 1; }
 prime
 SUDO_PASSWORD="$PW" make --no-print-directory set-parameters PGVER=18 JIT=off | grep -E "jit=|!!"
 prime

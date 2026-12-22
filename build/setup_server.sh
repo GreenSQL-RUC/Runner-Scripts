@@ -4,7 +4,7 @@
 # CloudLab: the same steps as cloudlab/profile.py, for several PostgreSQL
 # versions side by side. Safe to run again; finished steps are skipped.
 #
-#   git clone https://github.com/mkmason/Runner-Scripts.git ~/GreenSQL && cd ~/GreenSQL
+#   git clone https://github.com/GreenSQL-RUC/Runner-Scripts.git ~/GreenSQL && cd ~/GreenSQL
 #   sudo bash build/setup_server.sh
 #
 #   1. turns off automatic upgrades and service restarts (for good: undo with
@@ -62,8 +62,14 @@ grep -H . /sys/class/hwmon/hwmon*/name || true
 echo "-- clock: base $(bash run/clock_control.sh base) kHz, driver $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_driver 2>/dev/null || echo 'NONE: BIOS controls it')"
 echo "-- C-states"
 bash run/cstate_control.sh list
+[ -d /sys/devices/system/cpu/cpu0/cpuidle ] || echo "   !! no C-states: the BIOS has them off (System Profile -> Custom, C-States Enabled)"
+echo "-- threads per core: $(lscpu | awk -F: '/Thread\(s\) per core/ {gsub(/ /, "", $2); print $2}'), NUMA nodes: $(ls -d /sys/devices/system/node/node[0-9]* | wc -l)"
 echo "-- whole-node power (BMC)"
+# The IPMI driver's kernel thread busy-waits on the BMC by default, which puts
+# CPU load (and package power) under every measurement: cap it at 100 us.
+echo "options ipmi_si kipmid_max_busy_us=100" > /etc/modprobe.d/greensql-ipmi.conf
 modprobe ipmi_si 2>/dev/null || true; modprobe ipmi_devintf 2>/dev/null || true
+[ -w /sys/module/ipmi_si/parameters/kipmid_max_busy_us ] && echo 100 > /sys/module/ipmi_si/parameters/kipmid_max_busy_us
 python3 run/power_logger.py --check || echo "   no BMC reading"
 df -h / /var/lib/postgresql | sort -u
 step "setup finished"

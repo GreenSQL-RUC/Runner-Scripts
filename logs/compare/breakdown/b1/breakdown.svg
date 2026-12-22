@@ -11,29 +11,34 @@
 <line x1="62" x2="844" y1="84.0" y2="84.0" stroke="#e3e6ea"/><text x="54" y="88.0" text-anchor="end" fill="#555">70%</text>
 <rect x="62" y="58" width="12" height="12" fill="#2b63d9"/><text x="80" y="69">Cold run</text>
 <rect x="166" y="58" width="12" height="12" fill="#e08a2e"/><text x="184" y="69">Warm run</text>
-<text x="140.2" y="424" text-anchor="middle">Idle draw</text>
-<rect x="84.9" y="336.6" width="54.3" height="63.4" fill="#2b63d9"/><text x="112.0" y="325.3" text-anchor="middle">14%</text>
-<line x1="112.0" x2="112.0" y1="342.4" y2="331.3" stroke="#222"/>
-<rect x="141.2" y="336.2" width="54.3" height="63.8" fill="#e08a2e"/><text x="168.4" y="322.5" text-anchor="middle">14%</text>
-<line x1="168.4" x2="168.4" y1="344.0" y2="328.5" stroke="#222"/>
-<text x="296.6" y="424" text-anchor="middle">Running</text>
-<rect x="241.3" y="313.6" width="54.3" height="86.4" fill="#2b63d9"/><text x="268.4" y="206.2" text-anchor="middle">19%</text>
-<line x1="268.4" x2="268.4" y1="348.0" y2="212.2" stroke="#222"/>
-<rect x="297.6" y="284.0" width="54.3" height="116.0" fill="#e08a2e"/><text x="324.8" y="141.9" text-anchor="middle">26%</text>
-<line x1="324.8" x2="324.8" y1="330.1" y2="147.9" stroke="#222"/>
-<text x="453.0" y="424" text-anchor="middle">Rows</text>
-<rect x="397.7" y="237.1" width="54.3" height="162.9" fill="#2b63d9"/><text x="424.8" y="188.5" text-anchor="middle">36%</text>
-<line x1="424.8" x2="424.8" y1="338.5" y2="194.5" stroke="#222"/>
-<rect x="454.0" y="181.2" width="54.3" height="218.8" fill="#e08a2e"/><text x="481.2" y="120.2" text-anchor="middle">48%</text>
-<line x1="481.2" x2="481.2" y1="317.4" y2="126.2" stroke="#222"/>
-<text x="609.4" y="424" text-anchor="middle">Extra workers</text>
-<rect x="554.1" y="360.6" width="54.3" height="39.4" fill="#2b63d9"/><text x="581.2" y="311.2" text-anchor="middle">9%</text>
-<line x1="581.2" x2="581.2" y1="392.3" y2="317.2" stroke="#222"/>
-<rect x="610.4" y="347.1" width="54.3" height="52.9" fill="#e08a2e"/><text x="637.6" y="284.5" text-anchor="middle">12%</text>
-<line x1="637.6" x2="637.6" y1="389.8" y2="290.5" stroke="#222"/>
-<text x="765.8" y="424" text-anchor="middle">Cold cache</text>
-<rect x="710.5" y="300.7" width="54.3" height="99.3" fill="#2b63d9"/><text x="737.6" y="266.7" text-anchor="middle">22%</text>
-<line x1="737.6" x2="737.6" y1="321.4" y2="272.7" stroke="#222"/>
-<rect x="766.8" y="400.0" width="54.3" height="0.0" fill="#e08a2e"/><text x="794.0" y="394.0" text-anchor="middle">0%</text>
-<line x1="794.0" x2="794.0" y1="400.0" y2="400.0" stroke="#222"/>
+<text x="127.2" y="424" text-anchor="middle">Idle draw</text>
+<rect x="81.2" y="336.6" width="44.9" height="63.4" fill="#2b63d9"/><text x="103.7" y="325.3" text-anchor="middle">14%</text>
+<line x1="103.7" x2="103.7" y1="342.4" y2="331.3" stroke="#222"/>
+<rect x="128.2" y="336.2" width="44.9" height="63.8" fill="#e08a2e"/><text x="150.6" y="322.5" text-anchor="middle">14%</text>
+<line x1="150.6" x2="150.6" y1="344.0" y2="328.5" stroke="#222"/>
+<text x="257.5" y="424" text-anchor="middle">Start-up</text>
+<rect x="211.6" y="399.9" width="44.9" height="0.1" fill="#2b63d9"/><text x="234.0" y="380.4" text-anchor="middle">0%</text>
+<line x1="234.0" x2="234.0" y1="400.0" y2="386.4" stroke="#222"/>
+<rect x="258.5" y="399.9" width="44.9" height="0.1" fill="#e08a2e"/><text x="281.0" y="375.8" text-anchor="middle">0%</text>
+<line x1="281.0" x2="281.0" y1="400.0" y2="381.8" stroke="#222"/>
+<text x="387.8" y="424" text-anchor="middle">Unexplained</text>
+<rect x="341.9" y="313.7" width="44.9" height="86.3" fill="#2b63d9"/><text x="364.4" y="207.1" text-anchor="middle">19%</text>
+<line x1="364.4" x2="364.4" y1="348.0" y2="213.1" stroke="#222"/>
+<rect x="388.8" y="284.1" width="44.9" height="115.9" fill="#e08a2e"/><text x="411.3" y="143.1" text-anchor="middle">26%</text>
+<line x1="411.3" x2="411.3" y1="330.1" y2="149.1" stroke="#222"/>
+<text x="518.2" y="424" text-anchor="middle">Rows</text>
+<rect x="472.2" y="237.1" width="44.9" height="162.9" fill="#2b63d9"/><text x="494.7" y="188.5" text-anchor="middle">36%</text>
+<line x1="494.7" x2="494.7" y1="338.5" y2="194.5" stroke="#222"/>
+<rect x="519.2" y="181.2" width="44.9" height="218.8" fill="#e08a2e"/><text x="541.6" y="120.2" text-anchor="middle">48%</text>
+<line x1="541.6" x2="541.6" y1="317.4" y2="126.2" stroke="#222"/>
+<text x="648.5" y="424" text-anchor="middle">Extra workers</text>
+<rect x="602.6" y="360.6" width="44.9" height="39.4" fill="#2b63d9"/><text x="625.0" y="311.2" text-anchor="middle">9%</text>
+<line x1="625.0" x2="625.0" y1="392.3" y2="317.2" stroke="#222"/>
+<rect x="649.5" y="347.1" width="44.9" height="52.9" fill="#e08a2e"/><text x="672.0" y="284.5" text-anchor="middle">12%</text>
+<line x1="672.0" x2="672.0" y1="389.8" y2="290.5" stroke="#222"/>
+<text x="778.8" y="424" text-anchor="middle">Cold cache</text>
+<rect x="732.9" y="300.7" width="44.9" height="99.3" fill="#2b63d9"/><text x="755.4" y="266.7" text-anchor="middle">22%</text>
+<line x1="755.4" x2="755.4" y1="321.4" y2="272.7" stroke="#222"/>
+<rect x="779.8" y="400.0" width="44.9" height="0.0" fill="#e08a2e"/><text x="802.3" y="394.0" text-anchor="middle">0%</text>
+<line x1="802.3" x2="802.3" y1="400.0" y2="400.0" stroke="#222"/>
 </svg>

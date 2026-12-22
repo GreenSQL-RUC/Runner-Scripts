@@ -1,0 +1,12 @@
+state,part,share_pct,via_time_pct,via_power_pct
+cold,idle draw,14.05,14.05,0.00
+cold,start-up,0.02,,
+cold,unexplained,19.12,,
+cold,rows,36.10,37.41,-1.31
+cold,extra workers,8.73,-11.60,20.33
+cold,cold cache,21.99,21.54,0.45
+warm,idle draw,14.12,14.12,0.00
+warm,start-up,0.02,,
+warm,unexplained,25.67,,
+warm,rows,48.46,50.23,-1.76
+warm,extra workers,11.72,-15.58,27.30

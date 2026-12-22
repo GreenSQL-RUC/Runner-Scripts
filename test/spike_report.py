@@ -102,10 +102,10 @@ with open(os.path.join(d, "spikes_summary.csv"), "w", newline="") as fh:
     for (p, l), a in res.items():
         w.writerow([p, l] + [f(a["fig"][c], 0 if c.endswith("_ms") else 2) for c in cols]
                    + [f(a["idle_split"][c], 2) for c in series[1:]])
-print("".join(f"{h:>11}" for h in ["policy", "load"] + cols + split))
+print("".join(f"{h:>12}" for h in ["policy", "load"] + cols + split))
 for (p, l), a in res.items():
-    print(f"{p:>11}{l:>11}" + "".join(f"{f(a['fig'][c], 0 if c.endswith('_ms') else 2) or '-':>11}" for c in cols)
-          + "".join(f"{a['idle_split'][c]:>11.2f}" for c in series[1:]))
+    print(f"{p:>12}{l:>12}" + "".join(f"{f(a['fig'][c], 0 if c.endswith('_ms') else 2) or '-':>12}" for c in cols)
+          + "".join(f"{a['idle_split'][c]:>12.2f}" for c in series[1:]))
 
 # --- figure: a row per policy, a column per load, one y axis per column ------
 INK, MUTED, GRID = "#191919", "#666666", "#e6e6e6"

@@ -3,31 +3,31 @@
 Run everything on the server, in this order. Times marked ~ are estimates from
 the laptops or the scripts' own window lengths.
 
-## 0. BIOS (F2 -> System BIOS -> System Profile Settings)
+## 0. The server as it is (BIOS not changed)
 
-Can be done before or after installing Ubuntu: it needs only a reboot, and
-nothing has to be reinstalled. Change only the System Profile page (not the boot
-mode or the disk controller mode: those can stop the installed system booting).
-Write down what it was and what it became, and settle it before the long runs.
+Found by setup on 2026-12-18 (BIOS 2.7.3), and kept: it is reached remotely, and
+every version runs on the same settings, so the comparison between them holds.
 
-| Setting | Want | Why |
+| Setting | Found | What it means for the tests |
 |---|---|---|
-| System Profile | Custom | the presets hide the settings below |
-| C-States | Enabled | a "Performance" profile turns them off, and question 1 with them |
-| CPU Power Management | leave it | the clock is not pinned; OS DBPM only matters if that changes |
+| C-States | off (no cpuidle in Linux) | idle cores only halt; no deeper sleep, so idle power is high (115 W for both packages) and there are no C-state limits to compare |
+| clock | no frequency driver | the BIOS sets it (boost included); the mean clock of every batch is still recorded |
+| Logical Processor (hyperthreading) | off: 48 CPUs for 48 cores | differs from the laptops (on); no sibling-thread effects |
+| L3 Cache as NUMA Domain | on: 16 NUMA nodes of 3 cores | Linux sees each 3-core group as its own memory region; pinning to a socket covers 8 of them |
 
-`sudo bash run/cstate_control.sh list` shows whether it is needed: expect POLL, C1
-and C2. No C2 means the BIOS is holding the C-states back.
+Say so whenever these results are set next to the laptops'. If the BIOS is
+changed later (it can be done remotely through the iDRAC), do it before the long
+runs or between versions, never during one, and run setup's step 6 checks again.
 
 ## 1. Setup (~1 h, mostly downloads and four database loads)
 
 ```bash
-git clone https://github.com/mkmason/Runner-Scripts.git ~/GreenSQL && cd ~/GreenSQL
+git clone https://github.com/GreenSQL-RUC/Runner-Scripts.git ~/GreenSQL && cd ~/GreenSQL
 sudo bash build/setup_server.sh 2>&1 | tee ~/setup.log
 ```
 
 Check the end of the output: `2 packages` and a ratio near 1.000 from
-rapl_check, two `k10temp` sensors, and C1 and C2 in the C-state list. `driver NONE` for the
+rapl_check, and two `k10temp` sensors. `driver NONE` for the
 clock is fine: it is not pinned, and the mean clock of every batch is still
 recorded (from /proc/cpuinfo when there is no driver).
 
@@ -80,18 +80,20 @@ On the server; the last line must say `pushed r6525/...`:
 sudo bash build/install_results_push.sh r6525/$(hostname -s) /tmp/results_key && rm /tmp/results_key
 ```
 
-## 3. C-states (question 1, ~8 min)
+## 3. Power around queries (question 1, ~3 min)
+
+With C-states off in the BIOS there is no C-state profile to measure, and
+`make cstate-check` stops with `no cpuidle states`. What can be measured is how
+power rises and falls around real queries on this setting:
 
 ```bash
-sudo modprobe msr; make cstate-check          # idle watts and residency per C-state limit
-sudo bash test/cstate_spikes.sh               # power over time: five queries with 3 s idle between them
+sudo bash test/cstate_spikes.sh               # five queries with 3 s idle between them, 5 rounds
 ```
 
-The second writes `logs/cstate_spikes/<host>_<stamp>/`: `timeline.svg`
-(queries coming and going, a panel per C-state limit), `spikes.svg` (each query's
-spike, 5 repeats lined up), `spikes_summary.csv` and the 10 ms samples in
-`spikes.csv`, per socket. AMD exposes no package C-state
-counters, so residency is the OS's view of the cores only.
+It writes `logs/cstate_spikes/<host>_<stamp>/`: `timeline.svg` (queries coming and
+going, one line per socket), `spikes.svg` (each query's spike, the 5 repeats lined
+up), `spikes_summary.csv` (idle, load and peak watts, rise and settle times) and
+the 10 ms samples in `spikes.csv`. The panel is labelled `none` (no limit set).
 
 ## 4. Idle window (question 3, ~15 min)
 
@@ -128,11 +130,11 @@ how long a version takes (35,382 entries at 3 repeats). Then, with the idle
 values chosen in step 4:
 
 ```bash
-IDLE_BASELINE_S=1 IDLE_SETTLE_S=0.5 DRYRUN=1 bash run/run_versions.sh
+IDLE_BASELINE_S=1 IDLE_SETTLE_S=0 DRYRUN=1 bash run/run_versions.sh
 ```
 
 ```bash
-IDLE_BASELINE_S=1 IDLE_SETTLE_S=0.5 setsid nohup bash run/detach.sh logs/so_uniform/console_versions.log bash run/run_versions.sh > /dev/null 2>&1 < /dev/null &
+IDLE_BASELINE_S=1 IDLE_SETTLE_S=0 setsid nohup bash run/detach.sh logs/so_uniform/console_versions.log bash run/run_versions.sh > /dev/null 2>&1 < /dev/null &
 ```
 
 19 -> 18 -> 17 -> 16, 3 repeats each. Finished versions are
@@ -202,7 +204,7 @@ any test: each of them disturbs the measurements or breaks the run.
 | `no deploy key` | run step 2 again with the key file |
 | `not a private key without a passphrase` | the `.pub` half was copied, or the key has a passphrase |
 | `not pushed after 5 attempts`, `Permission denied (publickey)` | the key is not a deploy key of CloudLab-Results any more, or has no write access: GitHub -> CloudLab-Results -> Settings -> Deploy keys |
-| `not pushed`, connection timed out | the network blocks outgoing ssh (port 22). Test: `ssh -T git@github.com`. The results stay on the server; copy them with `scp` until it is opened |
+| `connect to host github.com port 22: Connection timed out` | the network blocks outgoing ssh on port 22 (the R6525's does). GitHub takes the same key on port 443: run step 2 again with `sudo env RESULTS_REPO=ssh://git@ssh.github.com:443/GreenSQL-RUC/CloudLab-Results.git bash build/install_results_push.sh r6525/green-sql` (no key file needed, the installed one is kept) |
 | last upload too old | `sudo greensql-push-results` pushes now (not during a run if it can wait); the daily log is `/var/log/greensql_push.log` |
 
 ### Two sockets
